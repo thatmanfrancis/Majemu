@@ -1,0 +1,515 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum DocumentType {
+  INVOICE
+  QUOTE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PART_PAID
+  PAID
+  VOID
+}
+
+enum PaymentMethod {
+  TRANSFER
+  CARD
+  CASH
+  MANUAL
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum Confirmation {
+  WEBHOOK
+  MANUAL
+}
+
+enum Channel {
+  TELEGRAM
+  WHATSAPP
+  EMAIL
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  CANCELED
+}
+
+enum ClientDeliveryChannel {
+  EMAIL
+  WHATSAPP
+}
+
+enum CheckoutScope {
+  NEXT_INSTALLMENT
+  FULL_BALANCE
+}
+
+enum RefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum MemberRole {
+  ADMIN
+  STAFF
+}
+
+enum InvoiceEventType {
+  CREATED
+  SENT
+  VIEWED
+  PART_PAID
+  PAID
+  REMINDER
+  INSTALLMENT_RELEASED
+  REFUNDED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+enum WorkspaceType {
+  FREELANCER
+  ORGANIZATION
+}
+
+model User {
+  accounts            Account[]
+  sessions            Session[]
+  image               String?
+  id                  String                   @id @default(cuid())
+  name                String?
+  email               String?                  @unique
+  phone               String?
+  passwordHash        String?
+  telegramChatId      String?
+  whatsappNumber      String?
+  createdAt           DateTime                 @default(now())
+  ownedBusinesses     Business[]
+  memberships         BusinessMember[]
+  emailVerified       DateTime?                @map("emailVerifiedAt")
+  verificationTokens  EmailVerificationToken[]
+  invoiceMessageEdits InvoiceMessageEdit[]
+}
+
+model Business {
+  id                     String           @id @default(cuid())
+  ownerId                String
+  owner                  User             @relation(fields: [ownerId], references: [id])
+  name                   String
+  logoUrl                String?
+  address                String?
+  taxId                  String?
+  currency               String           @default("NGN") @db.Char(3)
+  defaultVatPct          Decimal          @default(0) @db.Decimal(7, 4)
+  defaultWhtPct          Decimal          @default(0) @db.Decimal(7, 4)
+  paystackSubaccountCode String?          @unique
+  members                BusinessMember[]
+  clients                Client[]
+  items                  Item[]
+  invoices               Invoice[]
+  notifications          Notification[]
+  subscription           Subscription?
+  workspaceType          WorkspaceType?
+  onboardingCompletedAt  DateTime?
+
+  @@index([ownerId])
+}
+
+model BusinessMember {
+  id         String     @id @default(cuid())
+  businessId String
+  business   Business   @relation(fields: [businessId], references: [id])
+  userId     String
+  user       User       @relation(fields: [userId], references: [id])
+  role       MemberRole
+
+  @@unique([businessId, userId])
+  @@index([userId])
+}
+
+model Client {
+  id                String    @id @default(cuid())
+  businessId        String
+  business          Business  @relation(fields: [businessId], references: [id])
+  name              String
+  email             String?
+  phone             String?
+  address           String?
+  notes             String?
+  whatsappNumber    String?
+  whatsappOptedInAt DateTime?
+  invoices          Invoice[]
+
+  @@unique([businessId, id])
+}
+
+model Item {
+  id           String        @id @default(cuid())
+  businessId   String
+  business     Business      @relation(fields: [businessId], references: [id])
+  name         String
+  description  String?
+  unitPrice    BigInt
+  taxPct       Decimal       @default(0) @db.Decimal(7, 4)
+  invoiceItems InvoiceItem[]
+
+  @@unique([businessId, id])
+}
+
+model Invoice {
+  id              String           @id @default(cuid())
+  businessId      String
+  business        Business         @relation(fields: [businessId], references: [id])
+  clientId        String
+  client          Client           @relation(fields: [businessId, clientId], references: [businessId, id])
+  number          String
+  type            DocumentType     @default(INVOICE)
+  status          InvoiceStatus    @default(DRAFT)
+  issueDate       DateTime         @db.Date
+  dueDate         DateTime?        @db.Date
+  subtotal        BigInt
+  discount        BigInt           @default(0)
+  vatAmount       BigInt           @default(0)
+  whtAmount       BigInt           @default(0)
+  total           BigInt
+  amountPaid      BigInt           @default(0)
+  balance         BigInt
+  currency        String           @default("NGN") @db.Char(3)
+  publicToken     String           @unique @default(uuid()) @db.Uuid
+  sellerSnapshot  Json?
+  clientSnapshot  Json?
+  notes           String?
+  createdAt       DateTime         @default(now())
+  sentAt          DateTime?
+  firstViewedAt   DateTime?
+  paidAt          DateTime?
+  items           InvoiceItem[]
+  paymentAccounts PaymentAccount[]
+  payments        Payment[]
+  reminders       Reminder[]
+  events          InvoiceEvent[]
+
+  message           String?                 @db.VarChar(500)
+  terms             String?
+  receiptChannels   ClientDeliveryChannel[] @default([])
+  notifyOnFirstView Boolean                 @default(false)
+  installments      InvoiceInstallment[]
+  notifications     Notification[]
+  recurringTemplate RecurringInvoice?       @relation("Template")
+  recurringId       String?
+  recurring         RecurringInvoice?       @relation("Occurrences", fields: [businessId, recurringId], references: [businessId, id], onDelete: Restrict)
+  recurringDate     DateTime?               @db.Date
+  issuedSnapshot    Json?
+  messageEdits      InvoiceMessageEdit[]
+
+  @@unique([recurringId, recurringDate])
+  @@unique([businessId, type, number])
+  @@unique([businessId, id])
+  @@index([businessId, status, dueDate])
+  @@index([businessId, clientId])
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  businessId  String
+  invoiceId   String
+  invoice     Invoice @relation(fields: [businessId, invoiceId], references: [businessId, id])
+  itemId      String?
+  item        Item?   @relation(fields: [businessId, itemId], references: [businessId, id], onDelete: Restrict)
+  description String
+  qty         Decimal @db.Decimal(16, 4)
+  unitPrice   BigInt
+  taxPct      Decimal @default(0) @db.Decimal(7, 4)
+  lineTotal   BigInt
+
+  @@index([businessId, invoiceId])
+  @@index([businessId, itemId])
+}
+
+model PaymentAccount {
+  id             String              @id @default(cuid())
+  invoiceId      String
+  invoice        Invoice             @relation(fields: [invoiceId], references: [id])
+  provider       String
+  accountNumber  String?
+  bankName       String?
+  accountName    String?
+  providerRef    String
+  expectedAmount BigInt
+  currency       String              @db.Char(3)
+  expiresAt      DateTime?
+  checkoutScope  CheckoutScope?
+  installmentId  String?
+  installment    InvoiceInstallment? @relation(fields: [invoiceId, installmentId], references: [invoiceId, id], onDelete: Restrict)
+  payments       Payment[]
+
+  @@unique([provider, providerRef])
+  @@unique([invoiceId, id])
+  @@index([invoiceId, expiresAt])
+  @@index([invoiceId, installmentId])
+}
+
+model Payment {
+  id               String          @id @default(cuid())
+  invoiceId        String
+  invoice          Invoice         @relation(fields: [invoiceId], references: [id])
+  paymentAccountId String?
+  paymentAccount   PaymentAccount? @relation(fields: [invoiceId, paymentAccountId], references: [invoiceId, id], onDelete: Restrict)
+  amount           BigInt
+  currency         String          @db.Char(3)
+  method           PaymentMethod
+  provider         String?
+  providerRef      String?
+  status           PaymentStatus
+  rawPayloadJson   Json?
+  paidAt           DateTime?
+  confirmedBy      Confirmation?
+  notifications    Notification[]
+
+  allocations PaymentAllocation[]
+  receipt     PaymentReceipt?
+  refunds     PaymentRefund[]
+
+  @@unique([invoiceId, id])
+  @@unique([provider, providerRef])
+  @@index([invoiceId, status])
+  @@index([invoiceId, paymentAccountId])
+}
+
+model Reminder {
+  id            String              @id @default(cuid())
+  invoiceId     String
+  invoice       Invoice             @relation(fields: [invoiceId], references: [id])
+  channel       Channel
+  scheduledAt   DateTime
+  sentAt        DateTime?
+  status        DeliveryStatus      @default(PENDING)
+  installmentId String?
+  installment   InvoiceInstallment? @relation(fields: [invoiceId, installmentId], references: [invoiceId, id], onDelete: Restrict)
+  recipient     String?
+
+  @@unique([invoiceId, channel, scheduledAt])
+  @@index([status, scheduledAt])
+  @@index([invoiceId, installmentId])
+}
+
+model Notification {
+  id               String         @id @default(cuid())
+  businessId       String
+  business         Business       @relation(fields: [businessId], references: [id])
+  paymentId        String?
+  payment          Payment?       @relation(fields: [paymentId], references: [id])
+  channel          Channel
+  event            String
+  payload          Json
+  sentAt           DateTime?
+  status           DeliveryStatus @default(PENDING)
+  attemptCount     Int            @default(0)
+  nextAttemptAt    DateTime       @default(now())
+  lastError        String?
+  invoiceId        String?
+  invoice          Invoice?       @relation(fields: [businessId, invoiceId], references: [businessId, id], onDelete: Restrict)
+  recipient        String?
+  deduplicationKey String?        @unique
+
+  @@unique([paymentId, channel, event])
+  @@index([businessId, invoiceId])
+  @@index([status, nextAttemptAt])
+  @@index([businessId])
+}
+
+model InvoiceEvent {
+  id        String           @id @default(cuid())
+  invoiceId String
+  invoice   Invoice          @relation(fields: [invoiceId], references: [id])
+  type      InvoiceEventType
+  metaJson  Json?
+  createdAt DateTime         @default(now())
+
+  @@index([invoiceId, createdAt])
+}
+
+model WebhookLog {
+  id               String    @id @default(cuid())
+  provider         String
+  event            String
+  deduplicationKey String
+  signatureValid   Boolean
+  payloadJson      Json
+  receivedAt       DateTime  @default(now())
+  processedAt      DateTime?
+  attemptCount     Int       @default(0)
+  lastError        String?
+
+  @@unique([provider, deduplicationKey])
+  @@index([processedAt, receivedAt])
+}
+
+model Subscription {
+  id              String             @id @default(cuid())
+  businessId      String             @unique
+  business        Business           @relation(fields: [businessId], references: [id])
+  plan            String
+  paystackSubCode String?            @unique
+  status          SubscriptionStatus
+  renewsAt        DateTime?
+}
+
+model InvoiceInstallment {
+  id              String              @id @default(cuid())
+  invoiceId       String
+  invoice         Invoice             @relation(fields: [invoiceId], references: [id])
+  position        Int
+  title           String
+  amount          BigInt
+  dueDate         DateTime?           @db.Date
+  requiresRelease Boolean             @default(false)
+  releasedAt      DateTime?
+  allocations     PaymentAllocation[]
+  paymentAccounts PaymentAccount[]
+  reminders       Reminder[]
+
+  @@unique([invoiceId, position])
+  @@unique([invoiceId, id])
+}
+
+model PaymentAllocation {
+  invoiceId     String
+  paymentId     String
+  payment       Payment            @relation(fields: [invoiceId, paymentId], references: [invoiceId, id])
+  installmentId String
+  installment   InvoiceInstallment @relation(fields: [invoiceId, installmentId], references: [invoiceId, id])
+  amount        BigInt
+
+  @@id([paymentId, installmentId])
+  @@index([invoiceId, installmentId])
+}
+
+model PaymentReceipt {
+  id              String   @id @default(cuid())
+  paymentId       String   @unique
+  payment         Payment  @relation(fields: [paymentId], references: [id])
+  issuedAt        DateTime @default(now())
+  balanceAfter    BigInt
+  termsSnapshot   String?
+  invoiceSnapshot Json
+}
+
+model PaymentRefund {
+  id          String       @id @default(cuid())
+  paymentId   String
+  payment     Payment      @relation(fields: [paymentId], references: [id])
+  amount      BigInt
+  status      RefundStatus @default(PENDING)
+  provider    String?
+  providerRef String?
+  reason      String?
+  createdAt   DateTime     @default(now())
+  completedAt DateTime?
+
+  @@unique([provider, providerRef])
+  @@index([paymentId, status])
+}
+
+model RecurringInvoice {
+  id            String    @id @default(cuid())
+  businessId    String
+  templateId    String
+  template      Invoice   @relation("Template", fields: [businessId, templateId], references: [businessId, id])
+  occurrences   Invoice[] @relation("Occurrences")
+  nextIssueDate DateTime  @db.Date
+  anchorDay     Int
+  paused        Boolean   @default(false)
+  endedAt       DateTime?
+
+  @@unique([businessId, templateId])
+  @@unique([businessId, id])
+  @@index([paused, endedAt, nextIssueDate])
+}
+
+model EmailVerificationToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email      String
+  tokenHash  String    @unique @db.Char(64)
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  consumedAt DateTime?
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model InvoiceMessageEdit {
+  id              String   @id @default(cuid())
+  invoiceId       String
+  invoice         Invoice  @relation(fields: [invoiceId], references: [id])
+  revision        Int
+  previousMessage String?  @db.VarChar(500)
+  editedById      String
+  editedBy        User     @relation(fields: [editedById], references: [id])
+  editedAt        DateTime @default(now())
+
+  @@unique([invoiceId, revision])
+  @@index([editedById])
+}
+
+model Account {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?  @db.Text
+  access_token      String?  @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?  @db.Text
+  session_state     String?
+  createdAt         DateTime @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expires      DateTime
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
