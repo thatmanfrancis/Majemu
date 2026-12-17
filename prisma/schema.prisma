@@ -33,6 +33,7 @@ enum PaymentStatus {
 }
 
 enum Confirmation {
+  BANK_FEED
   WEBHOOK
   MANUAL
 }
@@ -53,6 +54,14 @@ enum DeliveryStatus {
 enum ClientDeliveryChannel {
   EMAIL
   WHATSAPP
+}
+
+enum CheckoutState {
+  REPORTED
+  CONFIRMED
+  INITIALIZING
+  READY
+  CLOSED
 }
 
 enum CheckoutScope {
@@ -94,6 +103,8 @@ enum WorkspaceType {
 }
 
 model User {
+  recordedPayments    Payment[]
+  passwordResetTokens PasswordResetToken[]
   accounts            Account[]
   sessions            Session[]
   image               String?
@@ -113,6 +124,10 @@ model User {
 }
 
 model Business {
+  monoPendingAccountId   String?
+  monoAccountId          String?          @unique
+  bankTransferDetails    Json?
+  invoiceStyle           Json?
   id                     String           @id @default(cuid())
   ownerId                String
   owner                  User             @relation(fields: [ownerId], references: [id])
@@ -178,37 +193,39 @@ model Item {
 }
 
 model Invoice {
-  id              String           @id @default(cuid())
-  businessId      String
-  business        Business         @relation(fields: [businessId], references: [id])
-  clientId        String
-  client          Client           @relation(fields: [businessId, clientId], references: [businessId, id])
-  number          String
-  type            DocumentType     @default(INVOICE)
-  status          InvoiceStatus    @default(DRAFT)
-  issueDate       DateTime         @db.Date
-  dueDate         DateTime?        @db.Date
-  subtotal        BigInt
-  discount        BigInt           @default(0)
-  vatAmount       BigInt           @default(0)
-  whtAmount       BigInt           @default(0)
-  total           BigInt
-  amountPaid      BigInt           @default(0)
-  balance         BigInt
-  currency        String           @default("NGN") @db.Char(3)
-  publicToken     String           @unique @default(uuid()) @db.Uuid
-  sellerSnapshot  Json?
-  clientSnapshot  Json?
-  notes           String?
-  createdAt       DateTime         @default(now())
-  sentAt          DateTime?
-  firstViewedAt   DateTime?
-  paidAt          DateTime?
-  items           InvoiceItem[]
-  paymentAccounts PaymentAccount[]
-  payments        Payment[]
-  reminders       Reminder[]
-  events          InvoiceEvent[]
+  bankTransferDetails Json?
+  style               Json?
+  id                  String           @id @default(cuid())
+  businessId          String
+  business            Business         @relation(fields: [businessId], references: [id])
+  clientId            String
+  client              Client           @relation(fields: [businessId, clientId], references: [businessId, id])
+  number              String
+  type                DocumentType     @default(INVOICE)
+  status              InvoiceStatus    @default(DRAFT)
+  issueDate           DateTime         @db.Date
+  dueDate             DateTime?        @db.Date
+  subtotal            BigInt
+  discount            BigInt           @default(0)
+  vatAmount           BigInt           @default(0)
+  whtAmount           BigInt           @default(0)
+  total               BigInt
+  amountPaid          BigInt           @default(0)
+  balance             BigInt
+  currency            String           @default("NGN") @db.Char(3)
+  publicToken         String           @unique @default(uuid()) @db.Uuid
+  sellerSnapshot      Json?
+  clientSnapshot      Json?
+  notes               String?
+  createdAt           DateTime         @default(now())
+  sentAt              DateTime?
+  firstViewedAt       DateTime?
+  paidAt              DateTime?
+  items               InvoiceItem[]
+  paymentAccounts     PaymentAccount[]
+  payments            Payment[]
+  reminders           Reminder[]
+  events              InvoiceEvent[]
 
   message           String?                 @db.VarChar(500)
   terms             String?
@@ -231,6 +248,7 @@ model Invoice {
 }
 
 model InvoiceItem {
+  position    Int     @default(0)
   id          String  @id @default(cuid())
   businessId  String
   invoiceId   String
@@ -248,6 +266,11 @@ model InvoiceItem {
 }
 
 model PaymentAccount {
+  createdAt      DateTime            @default(now())
+  bankCheckedAt  DateTime?
+  checkoutState  CheckoutState?
+  checkoutUrl    String?
+  checkoutEmail  String?
   id             String              @id @default(cuid())
   invoiceId      String
   invoice        Invoice             @relation(fields: [invoiceId], references: [id])
@@ -266,11 +289,16 @@ model PaymentAccount {
 
   @@unique([provider, providerRef])
   @@unique([invoiceId, id])
+  @@index([checkoutState, bankCheckedAt])
   @@index([invoiceId, expiresAt])
   @@index([invoiceId, installmentId])
 }
 
 model Payment {
+  bankCreditKey    String?         @unique
+  manualRequestId  String?         @db.Uuid
+  recordedById     String?
+  recordedBy       User?           @relation(fields: [recordedById], references: [id], onDelete: SetNull)
   id               String          @id @default(cuid())
   invoiceId        String
   invoice          Invoice         @relation(fields: [invoiceId], references: [id])
@@ -293,11 +321,13 @@ model Payment {
 
   @@unique([invoiceId, id])
   @@unique([provider, providerRef])
+  @@unique([invoiceId, manualRequestId])
   @@index([invoiceId, status])
   @@index([invoiceId, paymentAccountId])
 }
 
 model Reminder {
+  notification  Notification?
   id            String              @id @default(cuid())
   invoiceId     String
   invoice       Invoice             @relation(fields: [invoiceId], references: [id])
@@ -315,6 +345,8 @@ model Reminder {
 }
 
 model Notification {
+  reminderId       String?        @unique
+  reminder         Reminder?      @relation(fields: [reminderId], references: [id], onDelete: SetNull)
   id               String         @id @default(cuid())
   businessId       String
   business         Business       @relation(fields: [businessId], references: [id])
@@ -449,14 +481,15 @@ model RecurringInvoice {
 }
 
 model EmailVerificationToken {
-  id         String    @id @default(cuid())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  email      String
-  tokenHash  String    @unique @db.Char(64)
-  createdAt  DateTime  @default(now())
-  expiresAt  DateTime
-  consumedAt DateTime?
+  failedAttempts Int       @default(0)
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email          String
+  tokenHash      String    @unique @db.Char(64)
+  createdAt      DateTime  @default(now())
+  expiresAt      DateTime
+  consumedAt     DateTime?
 
   @@index([userId, expiresAt])
   @@index([expiresAt])
@@ -512,4 +545,46 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+model PasswordResetToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email      String
+  tokenHash  String    @unique @db.Char(64)
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  consumedAt DateTime?
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+}
+
+model PasswordSignInAttempt {
+  key            String   @db.Char(64)
+  windowStartsAt DateTime
+  attempts       Int      @default(0)
+
+  @@id([key, windowStartsAt])
+  @@index([windowStartsAt])
+}
+
+enum WaitlistRole {
+  FREELANCER
+  AGENCY
+  BUSINESS
+  OTHER
+}
+
+model WaitlistEntry {
+  id        String       @id @default(cuid())
+  name      String
+  email     String       @unique
+  country   String
+  role      WaitlistRole
+  useCase   String
+  createdAt DateTime     @default(now())
+
+  @@index([createdAt])
 }

@@ -1,0 +1,22 @@
+html { color-scheme: light; }
+body { margin: 0; color: #202124; background: white; font: 1rem/1.5 system-ui, sans-serif; }
+main, nav { max-width: 58rem; margin: 0 auto; padding: 1rem; }
+nav { display: flex; flex-wrap: wrap; gap: 1rem; border-bottom: 1px solid #ddd; }
+section { margin-block: 2rem; }
+form { display: grid; gap: .75rem; max-width: 34rem; }
+label { display: grid; gap: .25rem; }
+input, select, textarea, button { font: inherit; }
+input, select, textarea, button { min-height: 2.75rem; box-sizing: border-box; padding: .45rem .65rem; }
+button { width: fit-content; }
+fieldset { display: grid; gap: .75rem; min-width: 0; }
+[role="alert"] { color: #a11515; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .75rem; }
+dd { margin: 0; overflow-wrap: anywhere; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: .5rem; text-align: left; border-bottom: 1px solid #ddd; }
+.table-scroll { overflow-x: auto; }
+@media print { header, .no-print, button { display: none !important; } main { padding: 0; } }
+
+.checkbox { display: flex; align-items: center; gap: .5rem; }
+.checkbox input { min-height: auto; }

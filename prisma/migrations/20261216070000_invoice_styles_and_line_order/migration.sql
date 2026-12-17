@@ -1,0 +1,3 @@
+ALTER TABLE "Business" ADD COLUMN "invoiceStyle" JSONB;
+ALTER TABLE "Invoice" ADD COLUMN "style" JSONB;
+ALTER TABLE "InvoiceItem" ADD COLUMN "position" INTEGER NOT NULL DEFAULT 0;

@@ -1,0 +1,267 @@
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import { Prisma, type PaymentMethod } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { workspaceAccess } from "@/lib/workspaces";
+import { bankTransferDetailsSchema } from "@/validations/bank-transfer";
+import { issuedInvoiceSchema } from "@/validations/issued-invoices";
+
+const payableStatuses = ["SENT", "PART_PAID"] as const;
+const directProvider = "DIRECT_BANK";
+
+type ApiResult = {
+  status: number; message?: string; reference?: string; receiptId?: string | null; balance?: string;
+  state?: string; amount?: string; currency?: string;
+  account?: { bankName: string; bankCode: string; accountNumber: string; accountName: string };
+};
+
+export async function beginBankTransfer(token: string, scope: "NEXT_INSTALLMENT" | "FULL_BALANCE"): Promise<ApiResult> {
+  return prisma.$transaction(async (tx) => {
+    const found = await tx.invoice.findUnique({ where: { publicToken: token }, select: { id: true } });
+    if (!found) return { status: 404, message: "Invoice not found." };
+
+    await lockInvoice(tx, found.id);
+    const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: found.id }, select: invoicePaymentSelect });
+    if (!invoice.sentAt || invoice.status === "VOID" || !issuedInvoiceSchema.safeParse(invoice.issuedSnapshot).success) {
+      return { status: 404, message: "Invoice not found." };
+    }
+    if (invoice.type !== "INVOICE" || !payableStatuses.some((status) => status === invoice.status) || invoice.balance <= 0n) {
+      return { status: 409, message: "This invoice has no balance available for checkout." };
+    }
+    const account = bankTransferDetailsSchema.safeParse(invoice.bankTransferDetails);
+    if (invoice.currency !== "NGN" || !account.success) {
+      return { status: 409, message: "Direct transfer details were not set when this invoice was published." };
+    }
+
+    const next = scope === "NEXT_INSTALLMENT"
+      ? invoice.installments.find((installment) => installmentBalance(installment) > 0n)
+      : undefined;
+    if (scope === "NEXT_INSTALLMENT" && (!next || (next.requiresRelease && !next.releasedAt))) {
+      return { status: 409, message: "No installment is available to pay." };
+    }
+    const amount = next ? installmentBalance(next) : invoice.balance;
+    if (amount <= 0n || amount > invoice.balance) return { status: 409, message: "This payment amount is unavailable." };
+
+    // Reuse instructions for the same amount and installment. Instructions do not reserve or move funds.
+    const existing = await tx.paymentAccount.findFirst({
+      where: {
+        invoiceId: invoice.id, provider: directProvider, checkoutScope: scope, installmentId: next?.id ?? null,
+        expectedAmount: amount, checkoutState: { in: ["READY", "REPORTED"] },
+      },
+      select: { providerRef: true, checkoutState: true },
+    });
+    if (existing) return {
+      status: 200, reference: existing.providerRef, state: existing.checkoutState === "REPORTED" ? "AWAITING_CONFIRMATION" : "AWAITING_TRANSFER",
+      amount: amount.toString(), currency: invoice.currency, account: account.data,
+    };
+
+    const reference = `MJM-${randomBytes(8).toString("hex").toUpperCase()}`;
+    await tx.paymentAccount.create({
+      data: {
+        invoiceId: invoice.id, provider: directProvider, providerRef: reference, expectedAmount: amount,
+        currency: invoice.currency, checkoutScope: scope, installmentId: next?.id, checkoutState: "READY", createdAt: new Date(),
+        accountNumber: account.data.accountNumber, bankName: account.data.bankName, accountName: account.data.accountName,
+      },
+    });
+    return { status: 201, reference, state: "AWAITING_TRANSFER", amount: amount.toString(), currency: invoice.currency, account: account.data };
+  });
+}
+
+export async function reportBankTransfer(token: string, reference: string): Promise<ApiResult> {
+  const where = {
+    provider: directProvider, providerRef: reference,
+    invoice: { publicToken: token, status: { in: ["SENT", "PART_PAID", "PAID"] as ("SENT" | "PART_PAID" | "PAID")[] } },
+  };
+  const updated = await prisma.paymentAccount.updateMany({
+    where: { ...where, checkoutState: "READY" }, data: { checkoutState: "REPORTED" },
+  });
+  if (updated.count) return { status: 202, state: "AWAITING_CONFIRMATION" };
+
+  const existing = await prisma.paymentAccount.findFirst({ where, select: { checkoutState: true } });
+  if (existing?.checkoutState === "REPORTED") return { status: 202, state: "AWAITING_CONFIRMATION" };
+  if (existing?.checkoutState === "CONFIRMED") return { status: 200, state: "CONFIRMED" };
+  return { status: 404, message: "Transfer reference not found." };
+}
+
+const invoicePaymentSelect = {
+  id: true, businessId: true, publicToken: true, sentAt: true, number: true, status: true, type: true,
+  total: true, amountPaid: true, balance: true, currency: true, issuedSnapshot: true, paidAt: true,
+  receiptChannels: true, clientSnapshot: true, bankTransferDetails: true,
+  client: { select: { whatsappNumber: true, whatsappOptedInAt: true } },
+  installments: { orderBy: { position: "asc" }, select: {
+    id: true, title: true, amount: true, requiresRelease: true, releasedAt: true,
+    allocations: { select: { amount: true } },
+  } },
+} satisfies Prisma.InvoiceSelect;
+
+type LedgerInvoice = Prisma.InvoiceGetPayload<{ select: typeof invoicePaymentSelect }>;
+
+function installmentBalance(installment: LedgerInvoice["installments"][number]) {
+  return installment.amount - installment.allocations.reduce((sum, allocation) => sum + allocation.amount, 0n);
+}
+
+async function lockInvoice(tx: Prisma.TransactionClient, id: string) {
+  await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
+}
+
+type PaymentInput = {
+  amount: bigint; method: PaymentMethod; paidAt: Date;
+  manual?: { requestId: string; userId: string };
+  transfer?: { id: string; bankCreditKey: string; providerRef?: string };
+};
+
+async function postPayment(tx: Prisma.TransactionClient, invoice: LedgerInvoice, input: PaymentInput): Promise<ApiResult> {
+  const snapshot = issuedInvoiceSchema.safeParse(invoice.issuedSnapshot);
+  if (!snapshot.success || invoice.type !== "INVOICE" || !invoice.sentAt || invoice.status === "VOID") {
+    return { status: 409, message: "This invoice cannot accept payments." };
+  }
+
+  const paymentAmount = invoice.amountPaid + input.amount;
+  if (paymentAmount > 9_223_372_036_854_775_807n) return { status: 409, message: "The payment requires manual reconciliation." };
+  const balance = paymentAmount >= invoice.total ? 0n : invoice.total - paymentAmount;
+  let remaining = input.amount;
+  const allocations = [];
+  for (const installment of invoice.installments) {
+    const due = installmentBalance(installment);
+    const amount = remaining < due ? remaining : due;
+    if (amount <= 0n) continue;
+    remaining -= amount;
+    allocations.push({ invoiceId: invoice.id, installmentId: installment.id, amount });
+  }
+
+  // Apply the confirmed credit and its audit records in the same transaction.
+  const payment = await tx.payment.create({
+    data: {
+      invoiceId: invoice.id, amount: input.amount, currency: invoice.currency, method: input.method,
+      paidAt: input.paidAt, status: "SUCCESS",
+      confirmedBy: input.transfer?.providerRef ? "BANK_FEED" : "MANUAL",
+      provider: input.transfer?.providerRef ? "MONO" : undefined, providerRef: input.transfer?.providerRef,
+      recordedById: input.manual?.userId, manualRequestId: input.manual?.requestId,
+      bankCreditKey: input.transfer?.bankCreditKey, paymentAccountId: input.transfer?.id,
+    },
+    select: { id: true },
+  });
+  if (allocations.length) {
+    await tx.paymentAllocation.createMany({ data: allocations.map((allocation) => ({ ...allocation, paymentId: payment.id })) });
+  }
+  const status = balance === 0n ? "PAID" : "PART_PAID";
+  await tx.invoice.update({
+    where: { id: invoice.id },
+    data: {
+      amountPaid: paymentAmount, balance, status, paidAt: status === "PAID" ? invoice.paidAt ?? input.paidAt : null,
+      events: { create: { type: status, metaJson: {
+        paymentId: payment.id, overpayment: (paymentAmount > invoice.total ? paymentAmount - invoice.total : 0n).toString(),
+      } } },
+    },
+  });
+  const receipt = await tx.paymentReceipt.create({
+    data: { paymentId: payment.id, balanceAfter: balance, termsSnapshot: snapshot.data.terms, invoiceSnapshot: snapshot.data },
+    select: { id: true },
+  });
+
+  const contact = invoice.clientSnapshot;
+  const issuedEmail = contact && typeof contact === "object" && !Array.isArray(contact) && typeof contact.email === "string" ? contact.email : null;
+  const issuedWhatsapp = contact && typeof contact === "object" && !Array.isArray(contact) && typeof contact.whatsappNumber === "string"
+    ? contact.whatsappNumber : null;
+  for (const channel of invoice.receiptChannels) {
+    const recipient = channel === "EMAIL" ? issuedEmail :
+      invoice.client.whatsappOptedInAt && issuedWhatsapp === invoice.client.whatsappNumber ? issuedWhatsapp : null;
+    if (!recipient) continue;
+    await tx.notification.create({ data: {
+      businessId: invoice.businessId, invoiceId: invoice.id, paymentId: payment.id, channel, recipient, event: "payment_receipt", nextAttemptAt: new Date(),
+      payload: {
+        number: invoice.number, amount: input.amount.toString(), balance: balance.toString(), currency: invoice.currency,
+        receiptPath: `/api/public/invoices/${invoice.publicToken}/receipts/${receipt.id}`,
+      },
+    } });
+  }
+  return { status: 201, receiptId: receipt.id, balance: balance.toString() };
+}
+
+export async function recordManualPayment(workspaceId: string, invoiceId: string, userId: string, input: {
+  requestId: string; amount: string; method: PaymentMethod; paidAt?: string;
+  transferReference?: string; bankTransactionReference?: string;
+}): Promise<ApiResult> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const workspace = await tx.business.findFirst({ where: { id: workspaceId, ...workspaceAccess(userId, "manage") }, select: { id: true } });
+      if (!workspace) return { status: 404, message: "Invoice not found." };
+      await lockInvoice(tx, invoiceId);
+
+      const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, businessId: workspaceId }, select: invoicePaymentSelect });
+      if (!invoice) return { status: 404, message: "Invoice not found." };
+      const amount = BigInt(input.amount);
+      const previous = await tx.payment.findUnique({
+        where: { invoiceId_manualRequestId: { invoiceId, manualRequestId: input.requestId } },
+        select: { amount: true, method: true, receipt: { select: { id: true, balanceAfter: true } } },
+      });
+      if (previous) {
+        if (previous.amount !== amount || previous.method !== input.method) return { status: 409, message: "This request ID was already used for a different payment." };
+        return { status: 200, receiptId: previous.receipt?.id ?? null, balance: previous.receipt?.balanceAfter.toString() };
+      }
+      if (!payableStatuses.some((status) => status === invoice.status) || amount > invoice.balance || amount <= 0n) {
+        return { status: 409, message: "The amount must be within the outstanding invoice balance." };
+      }
+      const paidAt = input.paidAt ? new Date(input.paidAt) : new Date();
+      if (paidAt > new Date()) return { status: 422, message: "Payment date cannot be in the future." };
+
+      let transfer: PaymentInput["transfer"];
+      if (input.transferReference) {
+        const attempt = await tx.paymentAccount.findUnique({
+          where: { provider_providerRef: { provider: directProvider, providerRef: input.transferReference } },
+        });
+        if (!attempt || attempt.invoiceId !== invoice.id || attempt.checkoutState !== "REPORTED" || attempt.expectedAmount !== amount) {
+          return { status: 409, message: "The reported transfer does not match this invoice and amount." };
+        }
+        const bank = bankTransferDetailsSchema.safeParse(invoice.bankTransferDetails);
+        if (!bank.success || !input.bankTransactionReference) return { status: 422, message: "Enter the bank transaction reference from the receiving account." };
+        const bankCreditKey = createHash("sha256")
+          .update(JSON.stringify([bank.data.bankCode, bank.data.accountNumber, input.bankTransactionReference.toUpperCase()]))
+          .digest("hex");
+        transfer = { id: attempt.id, bankCreditKey };
+      }
+
+      const result = await postPayment(tx, invoice, { amount, paidAt, method: input.method, manual: { userId, requestId: input.requestId }, transfer });
+      if (result.status === 201 && transfer) {
+        await tx.paymentAccount.update({ where: { id: transfer.id }, data: { checkoutState: "CONFIRMED" } });
+      }
+      return result;
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return { status: 409, message: "This bank transaction was already recorded." };
+    }
+    throw error;
+  }
+}
+
+export async function confirmBankCredit(input: {
+  attemptId: string; invoiceId: string; monoAccountId: string; transactionId: string; amount: bigint; paidAt: Date;
+}) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await lockInvoice(tx, input.invoiceId);
+      const attempt = await tx.paymentAccount.findUnique({ where: { id: input.attemptId } });
+      if (!attempt || attempt.invoiceId !== input.invoiceId || attempt.provider !== directProvider ||
+          attempt.checkoutState !== "REPORTED" || attempt.expectedAmount !== input.amount) return false;
+
+      const invoice = await tx.invoice.findUniqueOrThrow({
+        where: { id: input.invoiceId },
+        select: { ...invoicePaymentSelect, business: { select: { monoAccountId: true } } },
+      });
+      if (invoice.business.monoAccountId !== input.monoAccountId) return false;
+
+      const key = createHash("sha256").update(JSON.stringify(["mono", input.monoAccountId, input.transactionId])).digest("hex");
+      const result = await postPayment(tx, invoice, {
+        amount: input.amount, paidAt: input.paidAt, method: "TRANSFER",
+        transfer: { id: attempt.id, bankCreditKey: key, providerRef: input.transactionId },
+      });
+      if (result.status !== 201) return false;
+      await tx.paymentAccount.update({ where: { id: attempt.id }, data: { checkoutState: "CONFIRMED" } });
+      return true;
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return false;
+    throw error;
+  }
+}
