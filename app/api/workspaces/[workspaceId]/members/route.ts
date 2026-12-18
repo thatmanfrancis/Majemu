@@ -17,7 +17,7 @@ export async function GET(_request: Request, { params }: WorkspaceContext) {
     select: {
       owner: { select: { id: true, name: true, email: true } },
       members: {
-        select: { role: true, user: { select: { id: true, name: true, email: true } } },
+        select: { role: true, canRecordExpenses: true, user: { select: { id: true, name: true, email: true } } },
         orderBy: { userId: "asc" },
       },
     },

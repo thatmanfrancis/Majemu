@@ -103,6 +103,9 @@ enum WorkspaceType {
 }
 
 model User {
+  expenseEvents       ExpenseEvent[]
+  recordedExpenses    Expense[]                @relation("RecordedExpense")
+  voidedExpenses      Expense[]                @relation("VoidedExpense")
   recordedPayments    Payment[]
   passwordResetTokens PasswordResetToken[]
   accounts            Account[]
@@ -124,6 +127,7 @@ model User {
 }
 
 model Business {
+  expenses               Expense[]
   monoPendingAccountId   String?
   monoAccountId          String?          @unique
   bankTransferDetails    Json?
@@ -152,12 +156,13 @@ model Business {
 }
 
 model BusinessMember {
-  id         String     @id @default(cuid())
-  businessId String
-  business   Business   @relation(fields: [businessId], references: [id])
-  userId     String
-  user       User       @relation(fields: [userId], references: [id])
-  role       MemberRole
+  canRecordExpenses Boolean    @default(false)
+  id                String     @id @default(cuid())
+  businessId        String
+  business          Business   @relation(fields: [businessId], references: [id])
+  userId            String
+  user              User       @relation(fields: [userId], references: [id])
+  role              MemberRole
 
   @@unique([businessId, userId])
   @@index([userId])
@@ -193,6 +198,7 @@ model Item {
 }
 
 model Invoice {
+  expenses            Expense[]
   bankTransferDetails Json?
   style               Json?
   id                  String           @id @default(cuid())
@@ -587,4 +593,63 @@ model WaitlistEntry {
   createdAt DateTime     @default(now())
 
   @@index([createdAt])
+}
+
+model Expense {
+  revision     Int             @default(0)
+  events       ExpenseEvent[]
+  receipt      ExpenseReceipt?
+  id           String          @id @default(cuid())
+  businessId   String
+  business     Business        @relation(fields: [businessId], references: [id])
+  invoiceId    String?
+  invoice      Invoice?        @relation(fields: [businessId, invoiceId], references: [businessId, id], onDelete: Restrict)
+  recordedById String?
+  recordedBy   User?           @relation("RecordedExpense", fields: [recordedById], references: [id], onDelete: SetNull)
+  voidedById   String?
+  voidedBy     User?           @relation("VoidedExpense", fields: [voidedById], references: [id], onDelete: SetNull)
+  amount       BigInt
+  currency     String          @db.Char(3)
+  incurredOn   DateTime        @db.Date
+  vendor       String
+  category     String
+  notes        String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  voidedAt     DateTime?
+
+  requestKey  String? @db.VarChar(128)
+  requestHash String? @db.Char(64)
+
+  @@unique([businessId, recordedById, requestKey])
+  @@index([businessId, incurredOn])
+  @@index([businessId, invoiceId])
+}
+
+enum ExpenseEventType {
+  CREATED
+  UPDATED
+  VOIDED
+}
+
+model ExpenseEvent {
+  id        String           @id @default(cuid())
+  expenseId String
+  expense   Expense          @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  actorId   String?
+  actor     User?            @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  type      ExpenseEventType
+  before    Json?
+  after     Json?
+  createdAt DateTime         @default(now())
+
+  @@index([expenseId, createdAt, id])
+}
+
+model ExpenseReceipt {
+  expenseId   String  @id
+  expense     Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  contentType String
+  size        Int
+  bytes       Bytes
 }

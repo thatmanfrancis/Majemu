@@ -175,3 +175,26 @@ The first end-to-end acceptance flow is an NGN invoice with a deposit and a fina
 
 See the [Next.js App Router docs](https://nextjs.org/docs/app) and the [Prisma ORM 7 PostgreSQL guide](https://www.prisma.io/docs/v7/prisma-orm/quickstart/postgresql).
 
+
+## Expenses and cash flow
+
+Routes are scoped to `/api/workspaces/:workspaceId`. Amounts are strings in minor units, and expense dates are `YYYY-MM-DD`.
+
+| Route | Access | Purpose |
+| --- | --- | --- |
+| `POST /expenses` | Owner, admin, or staff granted permission | Record `amount`, `incurredOn`, `vendor`, `category`, optional `notes` and `invoiceId`. Currency comes from the workspace. |
+| `GET /expenses?invoiceId=&cursor=` | Owner or admin | List active expenses, optionally linked to a particular invoice. Follow `nextCursor` for more results. |
+| `GET /expenses/:expenseId`, `PUT /expenses/:expenseId`, `DELETE /expenses/:expenseId` | Owner or admin | Read, replace, or void an expense. Voiding keeps the record and its audit fields. |
+| `GET /expenses/:expenseId/history` | Owner or admin | View expense creation, edits, and voiding with actor and timestamp. Use the returned `nextCursor` for older entries. |
+| `GET /expenses/:expenseId/receipt` | Owner or admin | Download the private receipt. Expense details include its content type and size when attached. |
+| `PUT /expenses/:expenseId/receipt` | Owner or admin | Attach or replace a receipt on an active expense. Send the raw file with its Content-Type. Supports PDF, JPEG, and PNG up to 5 MiB. |
+| `DELETE /expenses/:expenseId/receipt` | Owner or admin | Remove the receipt from an active expense. |
+| `PUT /members/:userId/expense-permission` | Owner | Set `canRecordExpenses` for an existing staff member. The permission allows creation only. |
+| `GET /finances?month=YYYY-MM` | Owner or admin | Confirmed payments, succeeded refunds, recorded expenses, and net cash flow grouped by currency. Outstanding invoices are a current snapshot separate from the month's cash flow. |
+| `GET /finances/activity?month=YYYY-MM` | Owner or admin | List confirmed payments, succeeded refunds, and active expenses. Optional filters include `type` (PAYMENT, REFUND, or EXPENSE), `currency`, `limit` (1–100, default 25), and `cursor` (the previous page’s `nextCursor`). Keep filters fixed across pages. |
+| `GET /finances/export?month=YYYY-MM` | Owner or admin | Download the month's individual payment, refund, and expense records as CSV. |
+
+Send an optional `Idempotency-Key` header when creating an expense. Generate a new key for each expense and reuse it on retries. The first request returns `201`, a matching repeat returns `200` with the original expense ID, and a repeat with different details returns `409`. Keys are scoped to the workspace and submitting user.
+
+Reports default to the current month in Africa/Lagos. Voided expenses are excluded. Invoices and quotes alone do not add to cash flow.
+
