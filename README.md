@@ -173,6 +173,8 @@ Launch with NGN Majemus and plan for three months with no platform fee. Whether 
 
 The first end-to-end acceptance flow is an NGN Majemu with a deposit and a final payment on the same link. Confirm that replaying the webhook leaves the balance unchanged, that simultaneous payments are both reflected, and that a notification failure cannot roll back a confirmed payment.
 
+For the product, audience, marketing, and launch planning, see [PRODUCT_SCOPE.md](./PRODUCT_SCOPE.md).
+
 See the [Next.js App Router docs](https://nextjs.org/docs/app) and the [Prisma ORM 7 PostgreSQL guide](https://www.prisma.io/docs/v7/prisma-orm/quickstart/postgresql).
 
 
