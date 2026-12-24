@@ -39,6 +39,7 @@ export const invoiceDraftSchema = z.strictObject({
   message: z.string().trim().max(500).nullable().optional(),
   receiptChannels: z.array(z.enum(["EMAIL", "WHATSAPP"])).max(2).default([]),
   notifyOnFirstView: z.boolean().default(false),
+  reminderDaysBefore: z.array(z.number().int().min(1).max(30)).max(5).default([]),
   style: invoiceStyleSchema.nullable().optional(),
   items: z.array(lineSchema).min(1).max(100),
   installments: z.array(installmentSchema).max(12).default([]),
@@ -51,6 +52,12 @@ export const invoiceDraftSchema = z.strictObject({
   }
   if (draft.installments.length && draft.installments.reduce((total, line) => total + line.basisPoints, 0) !== 10_000) {
     context.addIssue({ code: "custom", path: ["installments"], message: "Installment percentages must add up to 100%." });
+  }
+  if (new Set(draft.reminderDaysBefore).size !== draft.reminderDaysBefore.length) {
+    context.addIssue({ code: "custom", path: ["reminderDaysBefore"], message: "Choose each reminder day once." });
+  }
+  if (draft.reminderDaysBefore.length && !draft.dueDate && !draft.installments.some((installment) => installment.dueDate)) {
+    context.addIssue({ code: "custom", path: ["reminderDaysBefore"], message: "Add a due date to send reminders before it." });
   }
   if (new Set(draft.receiptChannels).size !== draft.receiptChannels.length) {
     context.addIssue({ code: "custom", path: ["receiptChannels"], message: "Choose each receipt channel once." });

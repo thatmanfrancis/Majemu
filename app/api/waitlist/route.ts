@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { joinWaitlist, sendWaitlistEmail } from "@/lib/waitlist";
 import { waitlistSchema } from "@/validations/waitlist";
 
 export const runtime = "nodejs";
@@ -18,10 +18,7 @@ export async function POST(request: Request) {
       { status: 422 },
     );
 
-  // A repeated signup should be safe without exposing or overwriting an earlier entry.
-  await prisma.waitlistEntry.createMany({
-    data: result.data,
-    skipDuplicates: true,
-  });
-  return Response.json({ message: "You're on the Majemu waitlist." });
+  const { id, position, already } = await joinWaitlist(result.data);
+  const emailed = !already && (await sendWaitlistEmail({ id, position, name: result.data.name, email: result.data.email }));
+  return Response.json({ message: "You're on the Majemu waitlist.", position, already, emailed });
 }

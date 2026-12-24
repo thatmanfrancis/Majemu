@@ -34,10 +34,10 @@ export async function POST(request: Request) {
       });
     }
     if (result.state === "invalid") {
-      return NextResponse.json({ message: "Email or password is incorrect." }, { status: 401 });
+      return NextResponse.json({ message: "That email and password don’t match. Check both and try again.", state: "invalid" }, { status: 401 });
     }
     if (result.state === "unverified") {
-      return NextResponse.json({ message: "Verify your email before signing in." }, { status: 403 });
+      return NextResponse.json({ message: "Confirm your email before you sign in.", state: "unverified" }, { status: 403 });
     }
 
     const response = NextResponse.json({ message: "Signed in." }, { headers: { "Cache-Control": "no-store" } });

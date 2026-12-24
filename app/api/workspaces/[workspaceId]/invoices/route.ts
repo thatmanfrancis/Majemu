@@ -17,12 +17,15 @@ export async function GET(_request: Request, { params }: WorkspaceContext) {
     where: { id: workspaceId, ...workspaceAccess(actor.userId, "read") },
     select: { invoices: {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { id: true, number: true, type: true, status: true, issueDate: true, total: true, currency: true },
+      select: { id: true, number: true, type: true, status: true, issueDate: true, total: true, balance: true, currency: true,
+        _count: { select: { paymentAccounts: { where: { provider: "DIRECT_BANK", checkoutState: { in: ["REPORTED", "REVIEW"] } } } } } },
     } },
   });
   if (!workspace) return workspaceNotFound();
 
-  return Response.json({ invoices: workspace.invoices.map((invoice) => ({ ...invoice, total: invoice.total.toString() })) });
+  return Response.json({ invoices: workspace.invoices.map(({ _count, ...invoice }) => ({
+    ...invoice, total: invoice.total.toString(), balance: invoice.balance.toString(), waitingTransfers: _count.paymentAccounts,
+  })) });
 }
 
 export async function POST(request: Request, { params }: WorkspaceContext) {

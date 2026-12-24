@@ -1,13 +1,19 @@
 import type { ReactNode } from "react";
+import Footer from "@/components/footer";
 import Header from "@/components/header";
+import { SiteMotion } from "@/components/site-motion";
+import { WaitlistProvider } from "@/components/waitlist-dialog";
+import { fontClass } from "@/lib/fonts";
 
 export default function PublicLayoutProvider({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-neutral-100 text-black">
-      <Header />
-      <main className="mx-auto box-border max-w-6xl px-4 pt-12 pb-20 sm:px-8 sm:pt-20">
-        {children}
-      </main>
+    <div className={`site ${fontClass}`}>
+      <WaitlistProvider>
+        <Header />
+        <main>{children}</main>
+        <Footer />
+      </WaitlistProvider>
+      <SiteMotion />
     </div>
   );
 }

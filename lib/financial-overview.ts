@@ -118,6 +118,7 @@ type FinancialActivity = ActivityCursor & {
   invoiceNumber: string | null;
   vendor: string | null;
   category: string | null;
+  clientName: string | null;
 };
 
 export async function listFinancialActivity(businessId: string, userId: string, query: ActivityQuery) {
@@ -131,25 +132,27 @@ export async function listFinancialActivity(businessId: string, userId: string, 
       WITH activity AS (
         SELECT (p."paidAt" + interval '1 hour')::date AS day, 'PAYMENT'::text AS type,
           p.id, p.amount, p.currency, i.id AS "invoiceId", i.number AS "invoiceNumber",
-          NULL::text AS vendor, NULL::text AS category
+          NULL::text AS vendor, NULL::text AS category, c.name AS "clientName"
         FROM "Payment" p JOIN "Invoice" i ON i.id = p."invoiceId"
+        JOIN "Client" c ON c.id = i."clientId"
         WHERE i."businessId" = ${businessId} AND i.type = 'INVOICE' AND p.status = 'SUCCESS'
           AND p."paidAt" >= ${instant.gte} AND p."paidAt" < ${instant.lt}
         UNION ALL
         SELECT (r."completedAt" + interval '1 hour')::date, 'REFUND', r.id, r.amount,
-          p.currency, i.id, i.number, NULL, NULL
+          p.currency, i.id, i.number, NULL, NULL, c.name
         FROM "PaymentRefund" r JOIN "Payment" p ON p.id = r."paymentId"
         JOIN "Invoice" i ON i.id = p."invoiceId"
+        JOIN "Client" c ON c.id = i."clientId"
         WHERE i."businessId" = ${businessId} AND i.type = 'INVOICE' AND p.status = 'SUCCESS'
           AND r.status = 'SUCCEEDED' AND r."completedAt" >= ${instant.gte} AND r."completedAt" < ${instant.lt}
         UNION ALL
-        SELECT e."incurredOn", 'EXPENSE', e.id, e.amount, e.currency, i.id, i.number, e.vendor, e.category
+        SELECT e."incurredOn", 'EXPENSE', e.id, e.amount, e.currency, i.id, i.number, e.vendor, e.category, NULL
         FROM "Expense" e LEFT JOIN "Invoice" i ON i.id = e."invoiceId" AND i."businessId" = e."businessId"
         WHERE e."businessId" = ${businessId} AND e."voidedAt" IS NULL
           AND e."incurredOn" >= ${calendar.gte} AND e."incurredOn" < ${calendar.lt}
       )
       SELECT to_char(day, 'YYYY-MM-DD') AS date, type, id, amount::text, currency,
-        "invoiceId", "invoiceNumber", vendor, category
+        "invoiceId", "invoiceNumber", vendor, category, "clientName"
       FROM activity
       WHERE TRUE
         ${query.type ? Prisma.sql`AND type = ${query.type}` : Prisma.empty}

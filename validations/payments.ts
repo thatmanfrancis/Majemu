@@ -12,7 +12,13 @@ export const manualPaymentSchema = z.strictObject({
   paidAt: z.iso.datetime({ offset: true }).optional(),
   transferReference: z.string().regex(/^MJM-[A-F0-9]{16}$/).optional(),
   bankTransactionReference: z.string().trim().min(6).max(120).optional(),
-}).refine((data) => !data.transferReference || (data.method === "TRANSFER" && data.bankTransactionReference), {
-  path: ["bankTransactionReference"], message: "A reported transfer requires its bank transaction reference.",
+  separatePayment: z.boolean().optional(),
+}).refine((data) => !data.transferReference || data.method === "TRANSFER", {
+  path: ["method"], message: "A reported transfer must be recorded as a transfer.",
+});
+
+export const transferReviewSchema = z.strictObject({
+  transferReference: z.string().regex(/^MJM-[A-F0-9]{16}$/),
+  samePayment: z.boolean(),
 });
 

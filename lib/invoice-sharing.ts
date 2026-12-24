@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { invoiceDetails, serializeInvoice } from "@/lib/invoices";
 import { prisma } from "@/lib/prisma";
+import { plannedReminders } from "@/lib/reminder-schedule";
 import { workspaceAccess } from "@/lib/workspaces";
 import { issuedInvoiceSchema, type IssuedInvoice } from "@/validations/issued-invoices";
 
@@ -99,6 +100,13 @@ export async function publishInvoiceInTransaction(tx: Prisma.TransactionClient, 
       events: { create: { type: "SENT", createdAt: sentAt } },
     },
   });
+
+  const recipient = invoice.client.email;
+  if (invoice.type === "INVOICE" && recipient) {
+    await tx.reminder.createMany({
+      data: plannedReminders(invoice, sentAt).map((reminder) => ({ ...reminder, invoiceId, channel: "EMAIL", recipient })),
+    });
+  }
 
   return { status: 200, invoiceId, sentAt, publicPath: publicInvoicePath(invoice.publicToken) } as const;
 }
@@ -271,5 +279,36 @@ export async function releaseInvoiceInstallment(workspaceId: string, invoiceId: 
       data: { invoiceId, type: "INSTALLMENT_RELEASED", createdAt: releasedAt, metaJson: { position: installment.position } },
     });
     return { status: 200, releasedAt } as const;
+  });
+}
+
+/** Closes an unpaid invoice or quote for good. The shared link stops working and no more reminders go out. */
+export async function cancelInvoice(workspaceId: string, invoiceId: string, userId: string) {
+  return prisma.$transaction(async (tx) => {
+    if (!await lockManagedInvoice(tx, workspaceId, invoiceId, userId)) {
+      return { status: 404, message: "Invoice not found." } as const;
+    }
+
+    const invoice = await tx.invoice.findUniqueOrThrow({
+      where: { id: invoiceId },
+      select: {
+        status: true,
+        recurringTemplate: { select: { id: true } },
+        _count: { select: {
+          payments: { where: { status: { not: "FAILED" } } },
+          paymentAccounts: { where: { checkoutState: { in: ["REPORTED", "REVIEW"] } } },
+        } },
+      },
+    });
+    if (invoice.status === "VOID") return { status: 200 } as const;
+    if (invoice.recurringTemplate) return { status: 409, message: "This draft is used for monthly invoices, so it can’t be removed." } as const;
+    if (invoice._count.payments || !["DRAFT", "SENT"].includes(invoice.status)) {
+      return { status: 409, message: "An invoice with a payment can’t be cancelled." } as const;
+    }
+    if (invoice._count.paymentAccounts) return { status: 409, message: "Your client says they’ve sent money for this one. Check that transfer first." } as const;
+
+    await tx.invoice.update({ where: { id: invoiceId }, data: { status: "VOID" } });
+    await tx.reminder.updateMany({ where: { invoiceId, status: "PENDING" }, data: { status: "CANCELED" } });
+    return { status: 200 } as const;
   });
 }

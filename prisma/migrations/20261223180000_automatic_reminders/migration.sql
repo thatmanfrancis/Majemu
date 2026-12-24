@@ -1,0 +1,1 @@
+ALTER TABLE "Invoice" ADD COLUMN "reminderDaysBefore" INTEGER[] DEFAULT ARRAY[]::INTEGER[];

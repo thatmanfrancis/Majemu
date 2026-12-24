@@ -27,7 +27,7 @@ function dueForCheck(now: Date): Prisma.PaymentAccountWhereInput {
 async function checkAttempt(attempt: Attempt, feed: typeof readBankFeed) {
   const accountId = attempt.invoice.business.monoAccountId;
   const bank = bankTransferDetailsSchema.safeParse(attempt.invoice.bankTransferDetails);
-  if (!accountId || !bank.success) return false;
+  if (!accountId || !bank.success) return "unmatched";
 
   // Claim each report before reading the feed. A click and the background job share the same cooldown.
   const now = new Date();
@@ -35,10 +35,10 @@ async function checkAttempt(attempt: Attempt, feed: typeof readBankFeed) {
     where: { id: attempt.id, ...dueForCheck(now) },
     data: { bankCheckedAt: now },
   });
-  if (!claim.count) return false;
+  if (!claim.count) return "unmatched";
 
   const { account, credits } = await feed(accountId);
-  if (account.account_number !== bank.data.accountNumber || account.institution.bank_code !== bank.data.bankCode) return false;
+  if (account.account_number !== bank.data.accountNumber || account.institution.bank_code !== bank.data.bankCode) return "unmatched";
 
   // Similar amounts or ambiguous narration stay pending for manual review.
   const matching = credits.filter((credit) => {
@@ -46,7 +46,7 @@ async function checkAttempt(attempt: Attempt, feed: typeof readBankFeed) {
     return references?.length === 1 && references[0] === attempt.providerRef &&
       BigInt(credit.amount) === attempt.expectedAmount && new Date(credit.date) >= attempt.createdAt;
   });
-  if (matching.length !== 1) return false;
+  if (matching.length !== 1) return "unmatched";
 
   const [credit] = matching;
   return confirmBankCredit({
@@ -56,23 +56,23 @@ async function checkAttempt(attempt: Attempt, feed: typeof readBankFeed) {
 }
 
 export async function checkReportedBankTransfer(token: string, reference: string) {
-  if (!process.env.MONO_SECRET_KEY) return false;
+  if (!process.env.MONO_SECRET_KEY) return "unmatched";
   const attempt = await prisma.paymentAccount.findFirst({
     where: { ...dueForCheck(new Date()), providerRef: reference, invoice: { publicToken: token } },
     select: attemptFields,
   });
-  if (!attempt) return false;
+  if (!attempt) return "unmatched";
 
   try {
     return await checkAttempt(attempt, readBankFeed);
   } catch {
     console.error("Bank credit check failed", attempt.id);
-    return false;
+    return "unmatched";
   }
 }
 
 export async function verifyReportedBankTransfers() {
-  if (!process.env.MONO_SECRET_KEY) return { confirmed: 0, failed: 0, enabled: false };
+  if (!process.env.MONO_SECRET_KEY) return { confirmed: 0, held: 0, failed: 0, enabled: false };
 
   const due = await prisma.paymentAccount.findMany({
     where: { ...dueForCheck(new Date()), invoice: { business: { monoAccountId: { not: null } } } },
@@ -90,14 +90,17 @@ export async function verifyReportedBankTransfers() {
   }
 
   let confirmed = 0;
+  let held = 0;
   let failed = 0;
   for (const attempt of due) {
     try {
-      if (await checkAttempt(attempt, readOnce)) confirmed++;
+      const outcome = await checkAttempt(attempt, readOnce);
+      if (outcome === "confirmed") confirmed++;
+      if (outcome === "held") held++;
     } catch {
       failed++;
       console.error("Bank credit check failed", attempt.id);
     }
   }
-  return { confirmed, failed, enabled: true };
+  return { confirmed, held, failed, enabled: true };
 }

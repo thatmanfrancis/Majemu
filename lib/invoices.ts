@@ -32,6 +32,7 @@ export const invoiceDetails = {
   style: true,
   receiptChannels: true,
   notifyOnFirstView: true,
+  reminderDaysBefore: true,
   items: {
     orderBy: [{ position: "asc" }, { id: "asc" }],
     select: {
@@ -70,7 +71,7 @@ export function resolveInvoiceStyle(
 ) {
   return {
     layout: "CLASSIC" as const,
-    brandColor: "#192644",
+    brandColor: "#050505",
     logoUrl,
     ...invoiceStyleSchema.safeParse(defaults).data,
     ...invoiceStyleSchema.safeParse(override).data,
@@ -193,6 +194,7 @@ async function prepareDraft(
       style: draft.style ?? Prisma.DbNull,
       receiptChannels: draft.receiptChannels,
       notifyOnFirstView: draft.notifyOnFirstView,
+      reminderDaysBefore: draft.reminderDaysBefore,
       subtotal,
       discount,
       vatAmount,

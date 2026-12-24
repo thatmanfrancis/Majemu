@@ -1,0 +1,44 @@
+import { company } from "@/lib/company";
+import { plans, trialDays } from "@/lib/plans";
+import { siteDescription, siteUrl } from "@/lib/site";
+
+export const dynamic = "force-static";
+
+/** A plain summary for AI assistants, following llmstxt.org. Keep it true to what the site says. */
+export function GET() {
+  const text = `# Majemu
+
+> ${siteDescription}
+
+Majemu isn't open yet. People can join the waitlist at ${siteUrl}/#waitlist.
+
+- Made for: freelancers, agencies and small businesses in Nigeria who bill clients in naira.
+- How it works: the business sends one invoice link. The client opens it without an account and pays by bank transfer, all at once or in agreed parts. The balance goes down as payments are confirmed.
+- Invoices can repeat every month, and reminder emails go out a day or two before a payment is due.
+- Money goes straight from the client's bank to the business's bank. Majemu is not a bank or a payment processor, never holds money and takes no cut of payments.
+- Not available yet: card payments, invoices on WhatsApp, PDF downloads and currencies other than naira.
+- The name comes from májẹ̀mú, the Yoruba word for a covenant.
+
+## Plans
+
+Every plan starts with a free trial of ${trialDays} days.
+
+${plans.map(({ name, summary, price, per, features }) => `- ${name}: ${summary} ${price ? `${price} ${per}` : "Price not announced yet"}. Includes ${features.join(", ")}.`).join("\n")}
+
+Each plan includes everything in the one before it.
+
+## Pages
+
+- [Why Majemu](${siteUrl}/why-majemu): what it replaces and why
+- [Pricing](${siteUrl}/pricing): plans, the free trial and common questions
+- [Community](${siteUrl}/community): what people say is hard about getting paid
+- [Company](${siteUrl}/company): what Majemu promises
+
+## Optional
+
+- [Privacy policy](${siteUrl}/privacy)
+- [Terms of use](${siteUrl}/terms)
+- [Refund policy](${siteUrl}/refunds)
+${company.email ? `\nContact: ${company.email}\n` : ""}`;
+  return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+}

@@ -1,116 +1,193 @@
-html {
-  color-scheme: light;
-}
-body {
-  margin: 0;
-  color: #202124;
-  background: white;
-  font:
-    1rem/1.5 system-ui,
-    sans-serif;
-}
-main,
-nav {
-  max-width: 58rem;
-  margin: 0 auto;
-  padding: 1rem;
-}
-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  border-bottom: 1px solid #ddd;
-}
-section {
-  margin-block: 2rem;
-}
-form {
-  display: grid;
-  gap: 0.75rem;
-  max-width: 34rem;
-}
-label {
-  display: grid;
-  gap: 0.25rem;
-}
-input,
-select,
-textarea,
-button {
-  font: inherit;
-}
-input,
-select,
-textarea,
-button {
-  min-height: 2.75rem;
-  box-sizing: border-box;
-  padding: 0.45rem 0.65rem;
-}
-button {
-  width: fit-content;
-}
-fieldset {
-  display: grid;
-  gap: 0.75rem;
-  min-width: 0;
-}
-[role="alert"] {
-  color: #a11515;
-}
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.25rem 0.75rem;
-}
-dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-table {
-  border-collapse: collapse;
-  width: 100%;
-}
-th,
-td {
-  padding: 0.5rem;
-  text-align: left;
-  border-bottom: 1px solid #ddd;
-}
-.table-scroll {
-  overflow-x: auto;
-}
-@media print {
-  header,
-  .no-print,
+/* Tailwind's preflight is left out on purpose: the invoice pages rely on browser defaults. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Element styles sit in the base layer so that utility classes can override them. */
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    margin: 0;
+    color: #202124;
+    background: white;
+    font:
+      1rem/1.5 system-ui,
+      sans-serif;
+  }
+  main,
+  nav {
+    max-width: 58rem;
+    margin: 0 auto;
+    padding: 1rem;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    border-bottom: 1px solid #ddd;
+  }
+  section {
+    margin-block: 2rem;
+  }
+  form {
+    display: grid;
+    gap: 0.75rem;
+    max-width: 34rem;
+  }
+  label {
+    display: grid;
+    gap: 0.25rem;
+  }
+  input,
+  select,
+  textarea,
   button {
-    display: none !important;
+    font: inherit;
   }
-  main {
-    padding: 0;
+  input,
+  select,
+  textarea,
+  button {
+    min-height: 2.75rem;
+    box-sizing: border-box;
+    padding: 0.45rem 0.65rem;
+  }
+  button {
+    width: fit-content;
+  }
+  fieldset {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+  [role="alert"] {
+    color: #a11515;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 0.75rem;
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+  th,
+  td {
+    padding: 0.5rem;
+    text-align: left;
+    border-bottom: 1px solid #ddd;
+  }
+  .table-scroll {
+    overflow-x: auto;
+  }
+  @media print {
+    header,
+    .no-print,
+    button {
+      display: none !important;
+    }
+    main {
+      padding: 0;
+    }
+  }
+
+  .checkbox {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .checkbox input {
+    min-height: auto;
+  }
+
+  .public-container {
+    width: min(100% - 2rem, 72rem);
+    margin-inline: auto;
+  }
+
+  .public-container > main {
+    max-width: none;
+    padding-inline: 0;
   }
 }
 
-.checkbox {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+/* The install button and its steps, which look the same on the public pages and in the app. */
+@media (display-mode: standalone) {
+  .install.install.install {
+    display: none;
+  }
 }
-.checkbox input {
-  min-height: auto;
-}
-
-.public-container {
-  width: min(100% - 2rem, 72rem);
-  margin-inline: auto;
-}
-
-.public-container > main {
+dialog.install-help.install-help {
+  width: min(400px, 100% - 32px);
+  height: fit-content;
   max-width: none;
-  padding-inline: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  color: #050505;
+  background: #fff;
+  text-align: left;
+  white-space: normal;
+  &::backdrop {
+    background: rgb(0 0 0 / 0.7);
+  }
+  > div {
+    display: grid;
+    gap: 22px;
+    padding: 28px;
+  }
+  h2 {
+    margin: 0;
+    font-size: 24px;
+  }
+  ol {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+  }
+  li {
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    gap: 12px;
+    font-size: 16px;
+    line-height: 1.5;
+    counter-increment: step;
+    &::before {
+      content: counter(step);
+      display: grid;
+      place-items: center;
+      height: 30px;
+      margin-top: -3px;
+      border-radius: 8px;
+      font-weight: 600;
+      background: #ececec;
+    }
+  }
+  button {
+    width: 100%;
+    min-height: 50px;
+    border: 0;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+    background: #050505;
+    cursor: pointer;
+  }
 }

@@ -1,25 +1,37 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { Community } from "@/components/community";
+import { StructuredData } from "@/components/structured-data";
+import { TurningObject } from "@/components/turning-object";
+import { breadcrumbs, pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Community | Majemu" };
+export const metadata = pageMetadata({
+  path: "/community",
+  title: "Community | What’s the hardest part of getting paid?",
+  description: "Say what makes getting paid hard in Nigeria, reply to other people, and see what we’re thinking about next.",
+  picture: "community",
+});
 
-export default function CommunityPage() {
+const ideas = ["Invoices on WhatsApp", "Card payments", "PDF downloads", "Other currencies"];
+
+export default function Page() {
   return (
-    <div className="rounded-2xl border border-neutral-200 bg-white p-7 sm:p-12 lg:p-16">
-      <div className="grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-end lg:gap-16">
+    <>
+      <StructuredData graph={[breadcrumbs("/community", "Community")]} />
+      <Community
+        picture={<TurningObject name="bubbles" alt="Three inflated speech bubbles, one white, one black and one grey" sizes="(max-width: 820px) 90vw, 43vw" />}
+      />
+      <section className="ideas" data-tone="light">
         <div>
-          <h1 className="m-0 text-sm font-semibold text-neutral-600">Community</h1>
-          <p className="mt-5 mb-0 max-w-[16ch] text-4xl font-semibold tracking-tight sm:text-6xl">Help shape Majemu.</p>
+          <h2>What we’re thinking about next</h2>
+          <p>None of these are promised. If you need one, say so above.</p>
         </div>
-        <div className="border-t border-neutral-200 pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
-          <p className="m-0 max-w-prose text-lg text-neutral-700">
-            If you invoice clients as a freelancer, agency, or small business, tell us how you work today and what you’d like to improve.
-          </p>
-          <Link href="/#join-waitlist" className="mt-6 inline-block rounded-md bg-black px-4 py-2.5 text-sm font-semibold text-white no-underline hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black">
-            Join waitlist
-          </Link>
-        </div>
-      </div>
-    </div>
+        <ul>
+          {ideas.map((idea) => (
+            <li key={idea} className="in">
+              {idea}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
   );
 }

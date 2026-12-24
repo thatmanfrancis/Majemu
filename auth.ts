@@ -27,6 +27,7 @@ export const { auth, handlers, signIn, signOut } = NextAuth(() => {
   return {
     adapter: PrismaAdapter(prisma),
     providers,
+    pages: { signIn: "/desk/enter", error: "/desk/enter" },
     session: { strategy: "database", maxAge: sessionMaxAge },
     ...(process.env.AUTH_URL ? { cookies: { sessionToken: sessionCookie(new URL(process.env.AUTH_URL).protocol === "https:") } } : {}),
     callbacks: {

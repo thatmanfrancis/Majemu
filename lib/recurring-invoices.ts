@@ -58,6 +58,7 @@ export async function generateRecurringInvoices(now: Date) {
             message: template.message, terms: template.terms, notes: template.notes,
             ...(template.style ? { style: template.style } : {}),
             receiptChannels: template.receiptChannels, notifyOnFirstView: template.notifyOnFirstView,
+            reminderDaysBefore: template.reminderDaysBefore,
             items: { createMany: { data: template.items.map(({ itemId, position, description, qty, unitPrice, taxPct, lineTotal }) => ({
               itemId, position, description, qty, unitPrice, taxPct, lineTotal,
             })) } },

@@ -57,6 +57,7 @@ enum ClientDeliveryChannel {
 }
 
 enum CheckoutState {
+  REVIEW
   REPORTED
   CONFIRMED
   INITIALIZING
@@ -233,18 +234,20 @@ model Invoice {
   reminders           Reminder[]
   events              InvoiceEvent[]
 
-  message           String?                 @db.VarChar(500)
-  terms             String?
-  receiptChannels   ClientDeliveryChannel[] @default([])
-  notifyOnFirstView Boolean                 @default(false)
-  installments      InvoiceInstallment[]
-  notifications     Notification[]
-  recurringTemplate RecurringInvoice?       @relation("Template")
-  recurringId       String?
-  recurring         RecurringInvoice?       @relation("Occurrences", fields: [businessId, recurringId], references: [businessId, id], onDelete: Restrict)
-  recurringDate     DateTime?               @db.Date
-  issuedSnapshot    Json?
-  messageEdits      InvoiceMessageEdit[]
+  message            String?                 @db.VarChar(500)
+  terms              String?
+  receiptChannels    ClientDeliveryChannel[] @default([])
+  notifyOnFirstView  Boolean                 @default(false)
+  /// Days before each due date to email the client a reminder, for example [2, 1]. Empty means no automatic reminders.
+  reminderDaysBefore Int[]                   @default([])
+  installments       InvoiceInstallment[]
+  notifications      Notification[]
+  recurringTemplate  RecurringInvoice?       @relation("Template")
+  recurringId        String?
+  recurring          RecurringInvoice?       @relation("Occurrences", fields: [businessId, recurringId], references: [businessId, id], onDelete: Restrict)
+  recurringDate      DateTime?               @db.Date
+  issuedSnapshot     Json?
+  messageEdits       InvoiceMessageEdit[]
 
   @@unique([recurringId, recurringDate])
   @@unique([businessId, type, number])
@@ -272,26 +275,28 @@ model InvoiceItem {
 }
 
 model PaymentAccount {
-  createdAt      DateTime            @default(now())
-  bankCheckedAt  DateTime?
-  checkoutState  CheckoutState?
-  checkoutUrl    String?
-  checkoutEmail  String?
-  id             String              @id @default(cuid())
-  invoiceId      String
-  invoice        Invoice             @relation(fields: [invoiceId], references: [id])
-  provider       String
-  accountNumber  String?
-  bankName       String?
-  accountName    String?
-  providerRef    String
-  expectedAmount BigInt
-  currency       String              @db.Char(3)
-  expiresAt      DateTime?
-  checkoutScope  CheckoutScope?
-  installmentId  String?
-  installment    InvoiceInstallment? @relation(fields: [invoiceId, installmentId], references: [invoiceId, id], onDelete: Restrict)
-  payments       Payment[]
+  createdAt         DateTime            @default(now())
+  bankCheckedAt     DateTime?
+  heldTransactionId String?
+  heldPaidAt        DateTime?
+  checkoutState     CheckoutState?
+  checkoutUrl       String?
+  checkoutEmail     String?
+  id                String              @id @default(cuid())
+  invoiceId         String
+  invoice           Invoice             @relation(fields: [invoiceId], references: [id])
+  provider          String
+  accountNumber     String?
+  bankName          String?
+  accountName       String?
+  providerRef       String
+  expectedAmount    BigInt
+  currency          String              @db.Char(3)
+  expiresAt         DateTime?
+  checkoutScope     CheckoutScope?
+  installmentId     String?
+  installment       InvoiceInstallment? @relation(fields: [invoiceId, installmentId], references: [invoiceId, id], onDelete: Restrict)
+  payments          Payment[]
 
   @@unique([provider, providerRef])
   @@unique([invoiceId, id])
@@ -301,6 +306,7 @@ model PaymentAccount {
 }
 
 model Payment {
+  declaredSeparate Boolean         @default(false)
   bankCreditKey    String?         @unique
   manualRequestId  String?         @db.Uuid
   recordedById     String?
@@ -589,6 +595,7 @@ model WaitlistEntry {
   email     String       @unique
   country   String
   role      WaitlistRole
+  roleOther String?
   useCase   String
   createdAt DateTime     @default(now())
 
@@ -652,4 +659,48 @@ model ExpenseReceipt {
   contentType String
   size        Int
   bytes       Bytes
+}
+
+// Public comments and replies on /community. A visitor is a random number in a cookie, stored here only as a hash.
+model CommunityPost {
+  id          String            @id @default(cuid())
+  parentId    String?
+  parent      CommunityPost?    @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies     CommunityPost[]   @relation("Replies")
+  visitorId   String
+  // The visitor again, on comments only, so each visitor gets one. Replies leave it empty.
+  commentBy   String?           @unique
+  networkHash String?
+  name        String
+  body        String
+  createdAt   DateTime          @default(now())
+  // Deleted by its writer, but kept as an empty space because it has replies.
+  removedAt   DateTime?
+  // Set by enough reports. Clear it, and set approvedAt, to bring a post back for good.
+  hiddenAt    DateTime?
+  approvedAt  DateTime?
+  likes       CommunityLike[]
+  reports     CommunityReport[]
+
+  @@index([parentId, createdAt])
+  @@index([visitorId, createdAt])
+  @@index([networkHash, createdAt])
+}
+
+model CommunityLike {
+  postId    String
+  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  visitorId String
+  createdAt DateTime      @default(now())
+
+  @@id([postId, visitorId])
+}
+
+model CommunityReport {
+  postId    String
+  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  visitorId String
+  createdAt DateTime      @default(now())
+
+  @@id([postId, visitorId])
 }

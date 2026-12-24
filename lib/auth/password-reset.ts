@@ -34,7 +34,7 @@ export async function sendPasswordResetEmail(email: string) {
     });
 
     if (!issued) return;
-    const url = new URL("/reset-password", AUTH_URL);
+    const url = new URL("/desk/renew", AUTH_URL);
     // The client reads the fragment and sends the secret in the POST body.
     url.hash = new URLSearchParams({ token }).toString();
     await sendEmail(email, "Reset your Majemu password", `Reset your password: ${url.toString()}\n\nThis link expires in 30 minutes.`);

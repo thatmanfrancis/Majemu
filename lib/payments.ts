@@ -8,12 +8,17 @@ import { issuedInvoiceSchema } from "@/validations/issued-invoices";
 
 const payableStatuses = ["SENT", "PART_PAID"] as const;
 const directProvider = "DIRECT_BANK";
+const openTransferStates = ["READY", "REPORTED", "REVIEW"] as const;
+const awaitingConfirmation = ["REPORTED", "REVIEW"] as const;
 
 type ApiResult = {
   status: number; message?: string; reference?: string; receiptId?: string | null; balance?: string;
   state?: string; amount?: string; currency?: string;
   account?: { bankName: string; bankCode: string; accountNumber: string; accountName: string };
+  code?: "POSSIBLE_DUPLICATE"; match?: PossibleMatch;
 };
+
+type PossibleMatch = { amount: string; reference?: string; paidAt?: Date | null };
 
 export async function beginBankTransfer(token: string, scope: "NEXT_INSTALLMENT" | "FULL_BALANCE"): Promise<ApiResult> {
   return prisma.$transaction(async (tx) => {
@@ -46,12 +51,12 @@ export async function beginBankTransfer(token: string, scope: "NEXT_INSTALLMENT"
     const existing = await tx.paymentAccount.findFirst({
       where: {
         invoiceId: invoice.id, provider: directProvider, checkoutScope: scope, installmentId: next?.id ?? null,
-        expectedAmount: amount, checkoutState: { in: ["READY", "REPORTED"] },
+        expectedAmount: amount, checkoutState: { in: [...openTransferStates] },
       },
       select: { providerRef: true, checkoutState: true },
     });
     if (existing) return {
-      status: 200, reference: existing.providerRef, state: existing.checkoutState === "REPORTED" ? "AWAITING_CONFIRMATION" : "AWAITING_TRANSFER",
+      status: 200, reference: existing.providerRef, state: existing.checkoutState === "READY" ? "AWAITING_TRANSFER" : "AWAITING_CONFIRMATION",
       amount: amount.toString(), currency: invoice.currency, account: account.data,
     };
 
@@ -78,7 +83,7 @@ export async function reportBankTransfer(token: string, reference: string): Prom
   if (updated.count) return { status: 202, state: "AWAITING_CONFIRMATION" };
 
   const existing = await prisma.paymentAccount.findFirst({ where, select: { checkoutState: true } });
-  if (existing?.checkoutState === "REPORTED") return { status: 202, state: "AWAITING_CONFIRMATION" };
+  if (awaitingConfirmation.some((state) => state === existing?.checkoutState)) return { status: 202, state: "AWAITING_CONFIRMATION" };
   if (existing?.checkoutState === "CONFIRMED") return { status: 200, state: "CONFIRMED" };
   return { status: 404, message: "Transfer reference not found." };
 }
@@ -104,10 +109,33 @@ async function lockInvoice(tx: Prisma.TransactionClient, id: string) {
   await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
 }
 
+function possibleDuplicate(match: PossibleMatch): ApiResult {
+  return { status: 409, code: "POSSIBLE_DUPLICATE", match, message: "This may be a payment Majemu already knows about." };
+}
+
+// Find a payment that could be the same money as this transfer. Payments recorded before the
+// client received the reference cannot be, and the seller may have said a payment is separate.
+export function findRecordedMatch(
+  tx: Prisma.TransactionClient,
+  transfer: { id: string; invoiceId: string; expectedAmount: bigint; createdAt: Date },
+  manualOnly = false,
+) {
+  return tx.payment.findFirst({
+    where: {
+      invoiceId: transfer.invoiceId, amount: transfer.expectedAmount, status: "SUCCESS", declaredSeparate: false,
+      method: { in: ["TRANSFER", "MANUAL"] }, confirmedBy: manualOnly ? "MANUAL" : undefined,
+      OR: [{ paymentAccountId: null }, { paymentAccountId: { not: transfer.id } }],
+      receipt: { issuedAt: { gte: transfer.createdAt } },
+    },
+    orderBy: { receipt: { issuedAt: "desc" } },
+    select: { id: true, paidAt: true, paymentAccountId: true },
+  });
+}
+
 type PaymentInput = {
   amount: bigint; method: PaymentMethod; paidAt: Date;
-  manual?: { requestId: string; userId: string };
-  transfer?: { id: string; bankCreditKey: string; providerRef?: string };
+  manual?: { requestId?: string; userId: string; separate?: boolean };
+  transfer?: { id: string; bankCreditKey?: string; providerRef?: string };
 };
 
 async function postPayment(tx: Prisma.TransactionClient, invoice: LedgerInvoice, input: PaymentInput): Promise<ApiResult> {
@@ -136,7 +164,7 @@ async function postPayment(tx: Prisma.TransactionClient, invoice: LedgerInvoice,
       paidAt: input.paidAt, status: "SUCCESS",
       confirmedBy: input.transfer?.providerRef ? "BANK_FEED" : "MANUAL",
       provider: input.transfer?.providerRef ? "MONO" : undefined, providerRef: input.transfer?.providerRef,
-      recordedById: input.manual?.userId, manualRequestId: input.manual?.requestId,
+      recordedById: input.manual?.userId, manualRequestId: input.manual?.requestId, declaredSeparate: input.manual?.separate,
       bankCreditKey: input.transfer?.bankCreditKey, paymentAccountId: input.transfer?.id,
     },
     select: { id: true },
@@ -180,7 +208,7 @@ async function postPayment(tx: Prisma.TransactionClient, invoice: LedgerInvoice,
 
 export async function recordManualPayment(workspaceId: string, invoiceId: string, userId: string, input: {
   requestId: string; amount: string; method: PaymentMethod; paidAt?: string;
-  transferReference?: string; bankTransactionReference?: string;
+  transferReference?: string; bankTransactionReference?: string; separatePayment?: boolean;
 }): Promise<ApiResult> {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -210,18 +238,35 @@ export async function recordManualPayment(workspaceId: string, invoiceId: string
         const attempt = await tx.paymentAccount.findUnique({
           where: { provider_providerRef: { provider: directProvider, providerRef: input.transferReference } },
         });
-        if (!attempt || attempt.invoiceId !== invoice.id || attempt.checkoutState !== "REPORTED" || attempt.expectedAmount !== amount) {
+        if (!attempt || attempt.invoiceId !== invoice.id || attempt.expectedAmount !== amount ||
+            (attempt.checkoutState !== "READY" && attempt.checkoutState !== "REPORTED")) {
           return { status: 409, message: "The reported transfer does not match this invoice and amount." };
         }
+        const recorded = input.separatePayment ? null : await findRecordedMatch(tx, attempt);
+        if (recorded) return possibleDuplicate({ amount: input.amount, reference: attempt.providerRef, paidAt: recorded.paidAt });
         const bank = bankTransferDetailsSchema.safeParse(invoice.bankTransferDetails);
-        if (!bank.success || !input.bankTransactionReference) return { status: 422, message: "Enter the bank transaction reference from the receiving account." };
-        const bankCreditKey = createHash("sha256")
+        if (!bank.success) return { status: 409, message: "This invoice has no receiving account." };
+        const bankCreditKey = input.bankTransactionReference && createHash("sha256")
           .update(JSON.stringify([bank.data.bankCode, bank.data.accountNumber, input.bankTransactionReference.toUpperCase()]))
           .digest("hex");
         transfer = { id: attempt.id, bankCreditKey };
+      } else if (!input.separatePayment && (input.method === "TRANSFER" || input.method === "MANUAL")) {
+        // Ask the seller instead of guessing when an open or recorded transfer has the same amount.
+        const open = await tx.paymentAccount.findFirst({
+          where: { invoiceId, provider: directProvider, expectedAmount: amount, checkoutState: { in: [...openTransferStates] } },
+          orderBy: [{ checkoutState: "desc" }, { createdAt: "desc" }],
+          select: { providerRef: true },
+        });
+        if (open) return possibleDuplicate({ amount: input.amount, reference: open.providerRef });
+        const recorded = await tx.payment.findFirst({
+          where: { invoiceId, amount, status: "SUCCESS", method: { in: ["TRANSFER", "MANUAL"] } },
+          orderBy: { paidAt: "desc" },
+          select: { paidAt: true },
+        });
+        if (recorded) return possibleDuplicate({ amount: input.amount, paidAt: recorded.paidAt });
       }
 
-      const result = await postPayment(tx, invoice, { amount, paidAt, method: input.method, manual: { userId, requestId: input.requestId }, transfer });
+      const result = await postPayment(tx, invoice, { amount, paidAt, method: input.method, manual: { userId, requestId: input.requestId, separate: input.separatePayment }, transfer });
       if (result.status === 201 && transfer) {
         await tx.paymentAccount.update({ where: { id: transfer.id }, data: { checkoutState: "CONFIRMED" } });
       }
@@ -235,33 +280,89 @@ export async function recordManualPayment(workspaceId: string, invoiceId: string
   }
 }
 
+export async function answerTransferReview(workspaceId: string, invoiceId: string, userId: string, input: {
+  transferReference: string; samePayment: boolean;
+}): Promise<ApiResult> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const workspace = await tx.business.findFirst({ where: { id: workspaceId, ...workspaceAccess(userId, "manage") }, select: { id: true } });
+      if (!workspace) return { status: 404, message: "Invoice not found." };
+      await lockInvoice(tx, invoiceId);
+
+      const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, businessId: workspaceId }, select: invoicePaymentSelect });
+      if (!invoice) return { status: 404, message: "Invoice not found." };
+      const attempt = await tx.paymentAccount.findFirst({
+        where: { invoiceId, provider: directProvider, providerRef: input.transferReference, checkoutState: { in: [...openTransferStates] } },
+      });
+      if (!attempt) return { status: 409, message: "This transfer is no longer waiting for an answer." };
+
+      if (input.samePayment) {
+        const recorded = await findRecordedMatch(tx, attempt);
+        if (!recorded) return { status: 409, message: "No recorded payment matches this transfer." };
+        // Close the transfer against the existing payment. The balance already includes this money.
+        if (!recorded.paymentAccountId) {
+          await tx.payment.update({ where: { id: recorded.id }, data: { paymentAccountId: attempt.id } });
+        }
+        await tx.paymentAccount.update({ where: { id: attempt.id }, data: { checkoutState: "CONFIRMED" } });
+        return { status: 200, balance: invoice.balance.toString() };
+      }
+
+      if (attempt.checkoutState !== "REVIEW" || !attempt.heldTransactionId || !attempt.heldPaidAt) {
+        return { status: 409, message: "The bank check has not found this transfer yet." };
+      }
+      const result = await postPayment(tx, invoice, {
+        amount: attempt.expectedAmount, paidAt: attempt.heldPaidAt, method: "TRANSFER",
+        manual: { userId, separate: true }, transfer: { id: attempt.id, providerRef: attempt.heldTransactionId },
+      });
+      if (result.status === 201) {
+        await tx.paymentAccount.update({ where: { id: attempt.id }, data: { checkoutState: "CONFIRMED" } });
+      }
+      return result;
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return { status: 409, message: "This bank transaction was already recorded." };
+    }
+    throw error;
+  }
+}
+
 export async function confirmBankCredit(input: {
   attemptId: string; invoiceId: string; monoAccountId: string; transactionId: string; amount: bigint; paidAt: Date;
-}) {
+}): Promise<"confirmed" | "held" | "unmatched"> {
   try {
     return await prisma.$transaction(async (tx) => {
       await lockInvoice(tx, input.invoiceId);
       const attempt = await tx.paymentAccount.findUnique({ where: { id: input.attemptId } });
       if (!attempt || attempt.invoiceId !== input.invoiceId || attempt.provider !== directProvider ||
-          attempt.checkoutState !== "REPORTED" || attempt.expectedAmount !== input.amount) return false;
+          attempt.checkoutState !== "REPORTED" || attempt.expectedAmount !== input.amount) return "unmatched";
 
       const invoice = await tx.invoice.findUniqueOrThrow({
         where: { id: input.invoiceId },
         select: { ...invoicePaymentSelect, business: { select: { monoAccountId: true } } },
       });
-      if (invoice.business.monoAccountId !== input.monoAccountId) return false;
+      if (invoice.business.monoAccountId !== input.monoAccountId) return "unmatched";
+
+      if (await findRecordedMatch(tx, attempt, true)) {
+        // The seller may have recorded this credit by hand. Leave the balance alone until they answer.
+        await tx.paymentAccount.update({
+          where: { id: attempt.id },
+          data: { checkoutState: "REVIEW", heldTransactionId: input.transactionId, heldPaidAt: input.paidAt },
+        });
+        return "held";
+      }
 
       const key = createHash("sha256").update(JSON.stringify(["mono", input.monoAccountId, input.transactionId])).digest("hex");
       const result = await postPayment(tx, invoice, {
         amount: input.amount, paidAt: input.paidAt, method: "TRANSFER",
         transfer: { id: attempt.id, bankCreditKey: key, providerRef: input.transactionId },
       });
-      if (result.status !== 201) return false;
+      if (result.status !== 201) return "unmatched";
       await tx.paymentAccount.update({ where: { id: attempt.id }, data: { checkoutState: "CONFIRMED" } });
-      return true;
+      return "confirmed";
     });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return false;
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return "unmatched";
     throw error;
   }
 }

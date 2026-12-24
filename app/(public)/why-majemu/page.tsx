@@ -1,42 +1,51 @@
-import type { Metadata } from "next";
+import Image from "next/image";
+import { Closing } from "@/components/closing";
+import { ChatDemo, ReminderDemo } from "@/components/money-talk";
+import { PartsDemo } from "@/components/parts-demo";
+import { StructuredData } from "@/components/structured-data";
+import { WaitlistButton } from "@/components/waitlist-dialog";
+import { breadcrumbs, pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Why Majemu" };
+export const metadata = pageMetadata({
+  path: "/why-majemu",
+  title: "Why Majemu | Get paid in parts without chasing",
+  description: "Move the money talk out of the chat. Send one link, and you and your client always see the same balance.",
+  picture: "why",
+});
 
-const steps = [
-  { title: "Share a single link", description: "Send your client an invoice they can open, review, and save as a PDF." },
-  { title: "Set your own installments", description: "Choose how much is due at each milestone. Clients can also clear the full balance." },
-  { title: "Keep a payment record", description: "Record confirmed transfers and let your client see what they paid and what remains." },
-];
-
-export default function WhyMajemuPage() {
+export default function Page() {
   return (
-    <div className="grid gap-8 lg:grid-cols-[1.35fr_1fr] lg:gap-12">
-      <div className="rounded-2xl bg-black p-7 text-white sm:p-12">
-        <h1 className="m-0 text-sm font-semibold text-neutral-300">Why Majemu</h1>
-        <p className="mt-6 mb-0 max-w-[16ch] text-4xl font-semibold tracking-tight sm:text-6xl">Invoice the way you work.</p>
-        <ol className="mt-10 mb-0 divide-y divide-neutral-700 pl-5">
-          {steps.map(({ title, description }) => (
-            <li key={title} className="py-4 pl-2">
-              <h2 className="m-0 text-lg font-semibold">{title}</h2>
-              <p className="mt-1 mb-0 text-neutral-300">{description}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
-
-      <div className="self-center rounded-2xl border border-neutral-200 bg-white p-6 sm:p-8">
-        <p className="m-0 text-sm font-medium text-neutral-600">Example invoice</p>
-        <h2 className="mt-2 mb-0 text-2xl font-semibold">Website redesign</h2>
-        <p className="mt-2 mb-6 text-neutral-600">₦150,000 total</p>
-        <div className="space-y-3">
-          <div className="flex flex-wrap justify-between gap-2 rounded-lg bg-neutral-100 p-4">
-            <span>Deposit · Paid</span><strong>₦45,000</strong>
-          </div>
-          <div className="flex flex-wrap justify-between gap-2 rounded-lg border border-neutral-200 p-4">
-            <span>Delivery · Remaining</span><strong>₦105,000</strong>
-          </div>
+    <>
+      <StructuredData graph={[breadcrumbs("/why-majemu", "Why Majemu")]} />
+      <div className="why">
+        <div className="words">
+          <section className="opening" data-tone="dark">
+            <h1>Take the money talk out of the chat.</h1>
+            <p>Send one link. You and your client always see the same balance.</p>
+            <WaitlistButton>Join the waitlist</WaitlistButton>
+          </section>
+          <section className="tale in" data-tone="light">
+            <h2>Nothing to scroll back for.</h2>
+            <ChatDemo />
+          </section>
+        </div>
+        {/* The invoice hangs from the black section into the white one. */}
+        <div className="paper">
+          <Image
+            src="/objects/paper.webp"
+            alt="A Majemu invoice on a long roll of paper: ₦1,200,000 agreed, two parts paid and ₦360,000 left to pay"
+            width={607}
+            height={1327}
+            sizes="(max-width: 820px) 85vw, 45vw"
+            priority
+          />
         </div>
       </div>
-    </div>
+      <section className="tales" data-tone="light" aria-label="What changes when you use Majemu">
+        <PartsDemo />
+        <ReminderDemo />
+      </section>
+      <Closing slim>Send the next one as a link.</Closing>
+    </>
   );
 }
