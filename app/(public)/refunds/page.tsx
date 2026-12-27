@@ -13,58 +13,48 @@ export const metadata = pageMetadata({
 const chapters: Chapter[] = [
   {
     id: "which",
-    title: "Who did you pay?",
+    title: "Who this covers",
     body: (
       <>
-        <h3>A business that sent you an invoice</h3>
+        <p>This policy covers payments to Majemu for a plan. We have no paid plans yet, so nobody has been charged. It applies once plans start.</p>
         <p>
-          <b>Ask that business.</b> Your transfer went straight to their bank account. It never came to Majemu, so we can’t send it back or reverse it.
-        </p>
-        <h3>Majemu, for a plan</h3>
-        <p>
-          <b>Ask us.</b> The rest of this page is for you.
+          <b>If you paid a business through an invoice,</b> ask that business for a refund. Your transfer went straight to their bank account, so we can’t send
+          it back or reverse it.
         </p>
       </>
     ),
   },
   {
-    id: "now",
-    title: "Right now",
-    body: <p>Majemu has no paid plans yet, so nobody has been charged. This is how refunds will work when plans start.</p>,
-  },
-  {
     id: "trial",
-    title: "The free trial",
-    body: (
-      <p>
-        Every plan starts with {trialDays} free days. We’ll email you before they end, and we won’t charge you unless you choose to carry on. If you
-        do, your {company.refundDays} days to change your mind start when you pay.
-      </p>
-    ),
+    title: "Free trial",
+    body: <p>Every plan starts with {trialDays} free days. We’ll email you before they end, and we won’t charge you unless you choose to continue.</p>,
   },
   {
     id: "full",
-    title: "When you get it all back",
+    title: "Full refunds",
     body: (
-      <ul>
-        <li>You change your mind within {company.refundDays} days of paying for your first plan.</li>
-        <li>We charged you twice, or charged the wrong amount. You get back whatever you shouldn’t have paid.</li>
-        <li>We charged you after you cancelled.</li>
-      </ul>
+      <>
+        <p>We’ll refund you in full if:</p>
+        <ul>
+          <li>you change your mind within {company.refundDays} days of paying for your first plan</li>
+          <li>we charge you twice, or after you cancelled</li>
+        </ul>
+        <p>If we charge the wrong amount, we’ll refund the difference.</p>
+      </>
     ),
   },
   {
     id: "part",
-    title: "When you get some of it back",
-    body: <p>If Majemu doesn’t work the way we said it would and we can’t fix it in a reasonable time, we’ll refund you for the time you couldn’t use it.</p>,
+    title: "Partial refunds",
+    body: <p>If Majemu doesn’t work as we said it would and we can’t fix it in a reasonable time, we’ll refund you for the time you couldn’t use it.</p>,
   },
   {
     id: "cancel",
-    title: "If you cancel",
+    title: "Cancelling",
     body: (
       <p>
-        You can cancel at any time. Your plan runs to the end of the time you’ve paid for, and you won’t be charged again. After the first{" "}
-        {company.refundDays} days, we don’t refund the days left over, unless one of the reasons above applies.
+        You can cancel at any time. Your plan runs to the end of the time you’ve paid for, and we won’t charge you again. After the first {company.refundDays}{" "}
+        days, we don’t refund the days left over, unless one of the reasons above applies.
       </p>
     ),
   },
@@ -73,12 +63,12 @@ const chapters: Chapter[] = [
     title: "How to ask",
     body: (
       <>
-        <ol>
-          <li>Tell us the email address on your account, the date you were charged and what went wrong.</li>
-          <li>We’ll reply within 3 working days.</li>
-          <li>If it’s a yes, we’ll send the money back the way you paid within 7 working days. Your bank may take a little longer to show it.</li>
-        </ol>
+        <p>Send us the email address on your account, the date you were charged and what went wrong.</p>
         <Contact />
+        <p>
+          We’ll reply within 3 working days. If we approve the refund, we’ll return the money the way you paid within 7 working days. Your bank may take a
+          little longer to show it.
+        </p>
       </>
     ),
   },

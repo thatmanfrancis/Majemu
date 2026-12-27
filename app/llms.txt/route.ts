@@ -1,3 +1,4 @@
+import { jobs } from "@/lib/careers";
 import { company } from "@/lib/company";
 import { plans, trialDays } from "@/lib/plans";
 import { siteDescription, siteUrl } from "@/lib/site";
@@ -31,13 +32,14 @@ Each plan includes everything in the one before it.
 
 - [Why Majemu](${siteUrl}/why-majemu): what it replaces and why
 - [Pricing](${siteUrl}/pricing): plans, the free trial and common questions
-- [Community](${siteUrl}/community): what people say is hard about getting paid
+- [Community](${siteUrl}/community): the ideas that people want built next, with a vote of up to three coins each
 - [Company](${siteUrl}/company): what Majemu promises
+- [Careers](${siteUrl}/careers): ${jobs.length ? `open roles: ${jobs.map(({ title, where }) => `${title} (${where})`).join(", ")}` : "no open roles right now"}
 
 ## Optional
 
 - [Privacy policy](${siteUrl}/privacy)
-- [Terms of use](${siteUrl}/terms)
+- [Terms and conditions](${siteUrl}/terms)
 - [Refund policy](${siteUrl}/refunds)
 ${company.email ? `\nContact: ${company.email}\n` : ""}`;
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });

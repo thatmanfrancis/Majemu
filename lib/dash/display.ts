@@ -10,6 +10,10 @@ export function money(minor: string | bigint, currency = "NGN") {
   return `${value < 0n ? "−" : ""}${symbols[currency] ?? `${currency} `}${(size / 100n).toLocaleString("en-US")}${kobo ? `.${kobo.toString().padStart(2, "0")}` : ""}`;
 }
 
+/** ₦250K or ₦1.5M, for the side of a chart. Takes whole naira, not kobo. */
+export const shortMoney = (amount: number, currency = "NGN") =>
+  `${symbols[currency] ?? `${currency} `}${amount.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 })}`;
+
 /** An amount as someone would type it, such as 180,000. */
 export const typedAmount = (minor: string | bigint) => money(minor, "NGN").slice(1);
 /** What someone typed, in kobo. Null when it isn't an amount. */
@@ -43,6 +47,8 @@ export const showMoment = (date: Date | string, long = false) => written(parts(d
 export const showTime = (date: Date | string, long = false) => `${showMoment(date, long)}, ${clock(parts(date, "lagos"))}`;
 /** 2026-12 as December 2026 */
 export const showMonth = (month: string) => `${months[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+/** December, or December 2025 when it isn't this year. */
+export const nearMonth = (month: string) => (month.slice(0, 4) === today().slice(0, 4) ? monthName(`${month}-01`) : showMonth(month));
 export const monthName = (date: Date | string) => months[new Date(date).getUTCMonth()];
 /** Today in Nigeria, as a date box wants it. */
 export const today = () => parts(new Date(), "lagos").toISOString().slice(0, 10);

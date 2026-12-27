@@ -85,6 +85,7 @@ enum InvoiceEventType {
   CREATED
   SENT
   VIEWED
+  TRANSFER_REPORTED
   PART_PAID
   PAID
   REMINDER
@@ -661,46 +662,32 @@ model ExpenseReceipt {
   bytes       Bytes
 }
 
-// Public comments and replies on /community. A visitor is a random number in a cookie, stored here only as a hash.
-model CommunityPost {
-  id          String            @id @default(cuid())
-  parentId    String?
-  parent      CommunityPost?    @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
-  replies     CommunityPost[]   @relation("Replies")
-  visitorId   String
-  // The visitor again, on comments only, so each visitor gets one. Replies leave it empty.
-  commentBy   String?           @unique
+// An idea on /community. A visitor is a random number in a cookie, stored here only as a hash.
+model CommunityIdea {
+  id          String          @id @default(cuid())
+  title       String
+  // Who suggested it. Empty for our own ideas.
+  visitorId   String?
   networkHash String?
-  name        String
-  body        String
-  createdAt   DateTime          @default(now())
-  // Deleted by its writer, but kept as an empty space because it has replies.
-  removedAt   DateTime?
-  // Set by enough reports. Clear it, and set approvedAt, to bring a post back for good.
-  hiddenAt    DateTime?
-  approvedAt  DateTime?
-  likes       CommunityLike[]
-  reports     CommunityReport[]
+  createdAt   DateTime        @default(now())
+  // The page shows an idea once this is set.
+  publishedAt DateTime?
+  coins       CommunityCoin[]
 
-  @@index([parentId, createdAt])
   @@index([visitorId, createdAt])
   @@index([networkHash, createdAt])
 }
 
-model CommunityLike {
-  postId    String
-  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  visitorId String
-  createdAt DateTime      @default(now())
+model CommunityCoin {
+  visitorId   String
+  // 1 to 3. The key below is what stops a visitor from having a fourth coin.
+  slot        Int
+  ideaId      String
+  idea        CommunityIdea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  networkHash String?
+  createdAt   DateTime      @default(now())
 
-  @@id([postId, visitorId])
-}
-
-model CommunityReport {
-  postId    String
-  post      CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  visitorId String
-  createdAt DateTime      @default(now())
-
-  @@id([postId, visitorId])
+  @@id([visitorId, slot])
+  @@index([ideaId])
+  @@index([networkHash, createdAt])
 }

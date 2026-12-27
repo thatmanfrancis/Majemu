@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, useTransition, type ReactNode, type Synthe
 import { Icon, type IconName } from "@/components/dash/icons";
 import { Toasts } from "@/components/dash/toast";
 import { InstallButton } from "@/components/install";
+import { allows, savedAnswers } from "@/lib/cookie-choices";
 import { chooseBusiness, leave } from "@/lib/dash/actions";
 import { initials } from "@/lib/dash/display";
 
@@ -63,8 +64,8 @@ export function Shell({
 
   const fold = (next: boolean) => {
     setFolded(next);
-    // The server reads this, so the sidebar is already the right size when a page opens.
-    document.cookie = `${cookieName}=${next ? "folded" : "open"}; path=/desk; max-age=${cookieYear}; samesite=lax`;
+    // The server reads this, so the sidebar is already the right size when a page opens. Without a yes, it opens again on the next visit.
+    if (allows(savedAnswers(), "settings")) document.cookie = `${cookieName}=${next ? "folded" : "open"}; path=/desk; max-age=${cookieYear}; samesite=lax`;
   };
 
   // The names of the icons, while the sidebar is folded away.
@@ -74,6 +75,11 @@ export function Shell({
     const { top, height } = place.getBoundingClientRect();
     setTip({ text: place.dataset.tip!, top: top + height / 2 });
   };
+
+  // Someone who has since said no gets the cookie removed.
+  useEffect(() => {
+    if (!allows(savedAnswers(), "settings")) document.cookie = `${cookieName}=; path=/desk; max-age=0; samesite=lax`;
+  }, [cookieName, path]);
 
   useEffect(() => {
     const toggle = (event: KeyboardEvent) => {

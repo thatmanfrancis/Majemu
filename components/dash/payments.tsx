@@ -109,72 +109,66 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
   const typed = readAmount(amount);
 
   const waiting = (held.length > 0 || reported.length > 0 || started.length > 0) && (
-    <section className="stack" style={{ gap: 14 }}>
+    <div className="asks">
       {held.map((transfer) => (
-        <article className="card" key={transfer.reference}>
-          <span className="status on">Is this the same money?</span>
+        <section className="ask" key={transfer.reference}>
           <div>
-            <p className="big">{show(transfer.amount)}</p>
-            <p>
+            <b>Is this the same {show(transfer.amount)}?</b>
+            <small>
               We found this transfer in your bank.
-              {transfer.recordedPaidAt && ` You’ve already recorded ${show(transfer.amount)} on ${showMoment(transfer.recordedPaidAt, true)}.`}
-            </p>
-            <small>Reference {transfer.reference}</small>
+              {transfer.recordedPaidAt && ` You’ve already recorded ${show(transfer.amount)} on ${showMoment(transfer.recordedPaidAt, true)}.`} Reference{" "}
+              {transfer.reference}.
+            </small>
           </div>
           {canManage && (
             <div className="row">
-              <button type="button" className="button" disabled={busy} onClick={() => run(() => review(transfer.reference, true))}>
-                Same payment
-              </button>
               <button type="button" className="light" disabled={busy} onClick={() => run(() => review(transfer.reference, false))}>
                 Second payment
               </button>
+              <button type="button" className="button" disabled={busy} onClick={() => run(() => review(transfer.reference, true))}>
+                Same payment
+              </button>
             </div>
           )}
-        </article>
+        </section>
       ))}
-      {reported.map((transfer) => (
-        <article className="card" key={transfer.reference}>
-          <span className="status on">Transfer to check</span>
-          <div>
-            <p className="big">{show(transfer.amount)}</p>
-            <p>
-              {client.name} says they sent this to {transfer.bank}.
-            </p>
-            <small>Reference {transfer.reference}</small>
-          </div>
-          {BigInt(transfer.amount) > balance ? (
-            <p>This is more than what’s left to pay. Check your bank for an extra payment.</p>
-          ) : (
-            canManage && (
+      {reported.map((transfer) => {
+        const tooMuch = BigInt(transfer.amount) > balance;
+        const canConfirm = canManage && !tooMuch;
+        return (
+          <section className="ask" key={transfer.reference}>
+            <div>
+              <b>{canConfirm ? `Did this ${show(transfer.amount)} come in?` : `${client.name} says they sent ${show(transfer.amount)}`}</b>
+              <small>
+                {canConfirm ? `${client.name} says they sent it to ${transfer.bank}.` : `To ${transfer.bank}.`} Reference {transfer.reference}.
+                {tooMuch && " This is more than what’s left to pay. Check your bank for an extra payment."}
+              </small>
+            </div>
+            {canConfirm && (
               <button type="button" className="button" onClick={() => open(transfer)}>
                 Money received
               </button>
-            )
+            )}
+          </section>
+        );
+      })}
+      {started.map((transfer) => (
+        <section className="ask plain" key={transfer.reference}>
+          <div>
+            <b>{client.name} opened your bank details</b>
+            <small>
+              To pay {show(transfer.amount)}. Reference {transfer.reference}.
+            </small>
+          </div>
+          {canManage && (
+            <button type="button" className="light" onClick={() => open(transfer)}>
+              It came in
+            </button>
           )}
-        </article>
+        </section>
       ))}
-      {started.length > 0 && (
-        <ul className="list">
-          {started.map((transfer) => (
-            <li key={transfer.reference}>
-              <span>
-                <b>They opened your bank details</b>
-                <small>
-                  {show(transfer.amount)}, reference {transfer.reference}
-                </small>
-              </span>
-              {canManage && (
-                <button type="button" className="light little" onClick={() => open(transfer)}>
-                  It came in
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
       {!form && <Alert>{problem}</Alert>}
-    </section>
+    </div>
   );
 
   const dialogs = (
@@ -316,5 +310,5 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
     </>
   );
 
-  return { waiting, dialogs, record: () => open("other") };
+  return { waiting, asking: held.length > 0 || reported.length > 0, dialogs, record: () => open("other") };
 }

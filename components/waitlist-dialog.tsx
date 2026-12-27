@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { useModal } from "@/components/modal";
 import { WaitlistForm } from "@/components/waitlist-form";
 
 const WaitlistContext = createContext<(about?: string) => void>(() => undefined);
@@ -33,30 +34,19 @@ export function WaitlistButton({ children, className = "btn", about, onOpen }: B
 }
 
 export function WaitlistProvider({ children }: { children: ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const pressedBackdrop = useRef(false);
   // A new key gives every visit to the dialog a fresh form.
   const [visit, setVisit] = useState(0);
   const [about, setAbout] = useState<string>();
+  const { open: show, close, dialog } = useModal(() => setVisit(0));
 
-  const open = useCallback((about?: string) => {
-    if (!dialog.current || dialog.current.open) return;
-    setAbout(about);
-    setVisit((count) => count + 1);
-    document.documentElement.style.overflow = "hidden";
-    dialog.current.showModal();
-  }, []);
-
-  const close = useCallback(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (matchMedia("(prefers-reduced-motion:reduce)").matches) return element.close();
-    element.classList.add("out");
-    setTimeout(() => {
-      element.classList.remove("out");
-      element.close();
-    }, 190);
-  }, []);
+  const open = useCallback(
+    (about?: string) => {
+      if (!show()) return;
+      setAbout(about);
+      setVisit((count) => count + 1);
+    },
+    [show],
+  );
 
   // A link to /#waitlist opens the form, so it can be shared.
   useEffect(() => {
@@ -71,24 +61,7 @@ export function WaitlistProvider({ children }: { children: ReactNode }) {
   return (
     <WaitlistContext.Provider value={open}>
       {children}
-      <dialog
-        ref={dialog}
-        aria-label="Join the waitlist"
-        onCancel={(event) => {
-          event.preventDefault();
-          close();
-        }}
-        onClose={() => {
-          document.documentElement.style.overflow = "";
-          setVisit(0);
-        }}
-        onPointerDown={(event) => {
-          pressedBackdrop.current = event.target === event.currentTarget;
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget && pressedBackdrop.current) close();
-        }}
-      >
+      <dialog {...dialog} aria-label="Join the waitlist">
         {visit > 0 && <WaitlistForm key={visit} about={about} onClose={close} />}
       </dialog>
     </WaitlistContext.Provider>

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ExpenseForm } from "@/components/dash/expense-form";
-import { Area, BigAmount, Choice, Confirm, CopyLink, Drawer, Moment, PageHead, Problem, Status, Text, useAddress, useChange } from "@/components/dash/kit";
+import { Alert, Area, BigAmount, Choice, Confirm, CopyLink, Drawer, Moment, PageHead, Problem, Status, Text, useAddress, useChange } from "@/components/dash/kit";
+import { Icon } from "@/components/dash/icons";
 import { usePayments } from "@/components/dash/payments";
 import { Paper } from "@/components/dash/paper";
 import { requestJson } from "@/lib/client-api";
@@ -60,10 +61,35 @@ export function InvoicePage({
     if (done) close();
   };
 
+  const paidSoFar = `${show(details.amountPaid)} of ${show(details.total)} paid`;
+  const dueLine = invoice.late
+    ? `${count(invoice.late, "day")} late. It was due ${showDay(invoice.due!, true)}.`
+    : invoice.due
+      ? `Due ${showDay(invoice.due, true)}.`
+      : "No due date.";
+  const heading = quote ? "Your price" : waiting ? "Still owed" : details.status === "PAID" ? "Paid in full" : "Total";
+  const line =
+    details.status === "VOID"
+      ? "Cancelled. The link no longer works."
+      : details.status === "DRAFT"
+        ? "Not sent yet."
+        : quote
+          ? details.dueDate
+            ? `Good until ${showDay(details.dueDate, true)}.`
+            : "No end date."
+          : details.status === "PAID"
+            ? "Nothing left to pay."
+            : details.status === "PART_PAID"
+              ? // A part that isn’t released has no due date yet.
+                `${paidSoFar}.${invoice.due ? ` ${dueLine}` : ""}`
+              : dueLine;
+
   return (
     <>
       <PageHead
         title={client.name}
+        mark={<Status status={details.status} late={invoice.late > 0} />}
+        here={details.number}
         lead={`${details.number}, ${invoice.sentAt ? `sent ${showMoment(invoice.sentAt, true)}` : "not sent yet"}${invoice.monthly ? ", monthly" : ""}`}
         back={quote ? { name: "Quotes", href: "/desk/quotes" } : { name: "Invoices", href: "/desk/invoices" }}
       >
@@ -71,6 +97,7 @@ export function InvoicePage({
           <>
             <CopyLink path={path} className="light" />
             <a className="light" href={path} target="_blank" rel="noreferrer">
+              <Icon name="open" />
               Open {thing}
             </a>
           </>
@@ -81,78 +108,35 @@ export function InvoicePage({
           </Link>
         )}
         {canManage && !quote && waiting && (
-          <button type="button" className="button" onClick={payments.record}>
+          // One black button at a time: a transfer waiting for an answer comes first.
+          <button type="button" className={payments.asking ? "light" : "button"} onClick={payments.record}>
             Record a payment
           </button>
         )}
       </PageHead>
 
-      <section className="hero black">
-        <div className="apart start fall">
-          <div>
-            <p>{quote ? "Your price" : details.status === "PAID" ? "Paid in full" : details.amountPaid === "0" ? "Waiting for" : "Paid so far"}</p>
-            <BigAmount>{show(quote || details.amountPaid === "0" ? details.total : details.amountPaid)}</BigAmount>
-          </div>
-          {!quote && details.status === "PART_PAID" ? (
-            <div>
-              <p>Still owed</p>
-              <p className="big small">{show(details.balance)}</p>
-            </div>
-          ) : (
-            <Status status={details.status} late={invoice.late > 0} />
-          )}
-        </div>
-        {!quote && details.status !== "VOID" ? (
-          <div>
-            <PartsBar invoice={invoice} />
-            {parts.length > 1 ? (
-              <div className="under">
-                {parts.map((part) => (
-                  <div key={part.id} style={{ flex: `${part.share} 1 0` }}>
-                    <b>{part.title}</b>
-                    <small>{partState(part)}</small>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p style={{ marginTop: 14 }}>
-                {details.status === "PAID"
-                  ? "Nothing left to pay."
-                  : invoice.late
-                    ? `${count(invoice.late, "day")} late. It was due ${showDay(invoice.due!, true)}.`
-                    : invoice.due
-                      ? `Due ${showDay(invoice.due, true)}.`
-                      : "No due date."}
-              </p>
-            )}
-          </div>
-        ) : (
-          <p>
-            {details.status === "VOID"
-              ? "Cancelled. The link no longer works."
-              : details.dueDate
-                ? `Good until ${showDay(details.dueDate, true)}.`
-                : "No end date."}
-          </p>
-        )}
-      </section>
+      {payments.waiting}
 
-      <div className="beside">
-        <div className="stack far">
-          {payments.waiting}
-          {parts.length > 0 && (
-            <section className="stack">
-              <h2>Parts</h2>
-              <ul className="list">
+      <div className="pair loose">
+        <div className="stack">
+          <section className="panel black still">
+            <div>
+              <p>{heading}</p>
+              <BigAmount>{show(waiting && !quote ? details.balance : details.total)}</BigAmount>
+              <p>{line}</p>
+            </div>
+            {!quote && details.status !== "VOID" && <PartsBar invoice={invoice} />}
+            {parts.length > 0 && (
+              <ul className="rows full" aria-label="Parts">
                 {parts.map((part) => (
                   <li key={part.id}>
                     <span>
                       <b>
                         {part.title}, {part.share}%
                       </b>
-                      <small>{part.held && part.left !== "0" ? "Waiting for you to release it" : partState(part)}</small>
+                      <small>{partState(part)}</small>
                     </span>
-                    <span className="row" style={{ flexWrap: "nowrap" }}>
+                    <span className="end">
                       <span className="number">{show(part.amount)}</span>
                       {canManage && waiting && part.held && part.left !== "0" && !quote && (
                         <button type="button" className="light little" disabled={busy} onClick={() => release(part.id)}>
@@ -163,18 +147,14 @@ export function InvoicePage({
                   </li>
                 ))}
               </ul>
-              {problem && !open && (
-                <p role="alert" className="alert">
-                  {problem}
-                </p>
-              )}
-            </section>
-          )}
+            )}
+            {!open && <Alert>{problem}</Alert>}
+          </section>
           {!quote && (
-            <section className="stack">
+            <section className="panel">
               <h2>Payments</h2>
               {invoice.payments.length ? (
-                <ul className="list">
+                <ul className="rows full">
                   {invoice.payments.map((payment) => (
                     <li key={payment.id}>
                       <span>
@@ -185,7 +165,7 @@ export function InvoicePage({
                           {payment.refunded !== "0" && `, ${show(payment.refunded)} refunded`}
                         </small>
                       </span>
-                      <span className="row" style={{ justifyContent: "flex-end", gap: 16 }}>
+                      <span className="end">
                         <span className="number">{show(payment.amount)}</span>
                         {payment.receiptPath && (
                           <a className="link" href={payment.receiptPath} target="_blank" rel="noreferrer">
@@ -201,37 +181,8 @@ export function InvoicePage({
               )}
             </section>
           )}
-          <section className="stack">
-            <h2>What happened</h2>
-            <ol className="time">
-              {invoice.events.map(({ id, type, createdAt, amount }) => {
-                const paid = amount ? `${show(amount)} paid` : "Paid";
-                const title = {
-                  CREATED: "Draft created",
-                  SENT: "Shared",
-                  VIEWED: `First opened by ${client.name}`,
-                  PART_PAID: paid,
-                  PAID: `${paid}, in full`,
-                  REMINDER: "Reminder sent by email",
-                  INSTALLMENT_RELEASED: "Part released",
-                  REFUNDED: "Refunded",
-                }[type];
-                return (
-                  <li key={id} className={["VIEWED", "PAID", "PART_PAID"].includes(type) ? "strong" : undefined}>
-                    <span>
-                      <b>{title}</b>
-                      <small>{showTime(createdAt, true)}</small>
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        </div>
-
-        <div className="stack">
           {!quote && waiting && (
-            <section className="card">
+            <section className="panel">
               <div className="apart">
                 <h2>Reminders</h2>
                 {canManage && invoice.email && (
@@ -241,12 +192,12 @@ export function InvoicePage({
                 )}
               </div>
               {invoice.reminders.length ? (
-                <ul className="list">
+                <ul className="rows full">
                   {invoice.reminders.map((reminder) => (
                     <li key={reminder.id}>
                       <span>
                         <b>{showTime(reminder.scheduledAt, true)}</b>
-                        <small>{reminder.installment ? `For ${reminder.installment.title}, by email` : "By email"}</small>
+                        <small>{reminder.installment ? `${reminder.installment.title}, by email` : "By email"}</small>
                       </span>
                       {reminder.id === nextReminders[0]?.id ? (
                         <span className="status">Next</span>
@@ -265,26 +216,8 @@ export function InvoicePage({
               )}
             </section>
           )}
-          {live && (
-            <section className="card">
-              <div className="apart">
-                <h2>Your message</h2>
-                {canManage && (
-                  <button type="button" className="link" onClick={() => start("message")}>
-                    {details.message ? "Change" : "Add"}
-                  </button>
-                )}
-              </div>
-              <p className={details.message ? undefined : "soft"}>{details.message ? `“${details.message}”` : "No message on this one."}</p>
-              {invoice.edits.length > 0 && (
-                <small>
-                  Changed {invoice.edits.length === 1 ? "once" : `${invoice.edits.length} times`}, {showMoment(invoice.edits[0].editedAt, true)}
-                </small>
-              )}
-            </section>
-          )}
           {canManage && !quote && details.status !== "VOID" && (
-            <section className="card">
+            <section className="panel">
               <div className="apart">
                 <h2>What it cost you</h2>
                 <button type="button" className="link" onClick={() => start("expense")}>
@@ -292,7 +225,7 @@ export function InvoicePage({
                 </button>
               </div>
               {invoice.expenses.length ? (
-                <ul className="list">
+                <ul className="rows full">
                   {invoice.expenses.map((expense) => (
                     <li key={expense.id}>
                       <span>
@@ -311,11 +244,14 @@ export function InvoicePage({
             </section>
           )}
           {canManage && details.notes && (
-            <section className="card">
+            <section className="panel">
               <h2>Private notes</h2>
               <p style={{ whiteSpace: "pre-line" }}>{details.notes}</p>
             </section>
           )}
+        </div>
+
+        <div className="stack">
           <section className="stack">
             <Paper
               style={details.effectiveStyle}
@@ -343,6 +279,51 @@ export function InvoicePage({
                 )}
               </div>
             )}
+          </section>
+          {live && (
+            <section className="panel">
+              <div className="apart">
+                <h2>Your message</h2>
+                {canManage && (
+                  <button type="button" className="link" onClick={() => start("message")}>
+                    {details.message ? "Change" : "Add"}
+                  </button>
+                )}
+              </div>
+              <p className={details.message ? undefined : "soft"}>{details.message ? `“${details.message}”` : "No message on this one."}</p>
+              {invoice.edits.length > 0 && (
+                <small>
+                  Changed {invoice.edits.length === 1 ? "once" : `${invoice.edits.length} times`}, {showMoment(invoice.edits[0].editedAt, true)}
+                </small>
+              )}
+            </section>
+          )}
+          <section className="panel">
+            <h2>What happened</h2>
+            <ol className="time joined">
+              {invoice.events.map(({ id, type, createdAt, amount }) => {
+                const paid = amount ? `${show(amount)} paid` : "Paid";
+                const title = {
+                  CREATED: "Draft created",
+                  SENT: "Shared",
+                  VIEWED: `First opened by ${client.name}`,
+                  TRANSFER_REPORTED: `${client.name} said they sent ${amount ? show(amount) : "a transfer"}`,
+                  PART_PAID: paid,
+                  PAID: `${paid}, in full`,
+                  REMINDER: "Reminder sent by email",
+                  INSTALLMENT_RELEASED: "Part released",
+                  REFUNDED: "Refunded",
+                }[type];
+                return (
+                  <li key={id} className={["VIEWED", "TRANSFER_REPORTED", "PAID", "PART_PAID"].includes(type) ? "strong" : undefined}>
+                    <span>
+                      <b>{title}</b>
+                      <small>{showTime(createdAt, true)}</small>
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
           </section>
         </div>
       </div>
@@ -384,19 +365,19 @@ export function InvoicePage({
 
 function partState({ left, amount, dueDate, held }: Document["parts"][number]) {
   if (left === "0") return "Paid";
-  if (held) return "Not released";
+  if (held) return "Not released yet";
   if (left !== amount) return "Part paid";
   return dueDate ? `Due ${showDay(dueDate)}` : "No due date";
 }
 
-/** Paid parts are full, the next ones are striped, and the ones being held are empty. */
+/** Paid parts are white, the next ones are striped, and the ones being held are empty. */
 function PartsBar({ invoice: { details, parts } }: { invoice: Document }) {
   const rows = parts.length
     ? parts.map(({ amount, left, held }) => ({ paid: BigInt(amount) - BigInt(left), left: BigInt(left), held }))
     : [{ paid: BigInt(details.amountPaid), left: BigInt(details.balance), held: false }];
   const paid = details.total === "0" ? 100 : Math.round((Number(details.amountPaid) / Number(details.total)) * 100);
   return (
-    <div className="meter tall" role="img" aria-label={`${paid}% paid`}>
+    <div className="meter" role="img" aria-label={`${paid}% paid`}>
       {rows.flatMap((row, index) => [
         row.paid > 0n && <i key={`${index}-paid`} className="full" style={{ flex: Number(row.paid) }} />,
         row.left > 0n && <i key={`${index}-left`} className={row.held ? undefined : "half"} style={{ flex: Number(row.left) }} />,

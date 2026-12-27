@@ -8,82 +8,79 @@ if (!databaseUrl) throw new Error("Set TEST_DATABASE_URL to a disposable, migrat
 process.env.DATABASE_URL = databaseUrl;
 
 const { prisma } = await import("@/lib/prisma");
-const { addPost, deletePost, listComments, reportPost, setLike } = await import("@/lib/community");
-const { communityPostSchema } = await import("@/validations/community");
+const { addCoin, readBoard, suggestIdea, takeCoin } = await import("@/lib/community");
+const { communityIdeaSchema } = await import("@/validations/community");
 
-after(() => prisma.$disconnect());
+const made: string[] = [];
+after(async () => {
+  await prisma.communityIdea.deleteMany({ where: { id: { in: made } } });
+  await prisma.$disconnect();
+});
 
-const post = (visitorId: string, parentId?: string) => addPost({ visitorId, networkHash: null, name: "Ada", body: "Clients pay in bits", parentId });
-async function comment(visitorId: string = randomUUID()) {
-  const result = await post(visitorId);
-  assert.ok("post" in result && result.post);
-  return result.post.id;
+async function idea(publishedAt: Date | null = new Date()) {
+  const { id } = await prisma.communityIdea.create({ data: { title: "Test idea", publishedAt } });
+  made.push(id);
+  return id;
 }
-const listed = async (id: string, visitorId: string | null = null) =>
-  (await listComments(visitorId, { sort: "new", page: 0 })).comments.find((item) => item.id === id);
+const visitor = (networkHash: string | null = null) => ({ visitorId: randomUUID(), networkHash });
+const seen = async (id: string, visitorId: string | null = null) => (await readBoard(visitorId)).ideas.find((item) => item.id === id);
 
-test("a visitor gets one comment, even when two arrive together, and can reply more than once", async () => {
-  const visitor = randomUUID();
-  const statuses = (await Promise.all([post(visitor), post(visitor)])).map(({ status }) => status).sort();
-  assert.deepEqual(statuses, [201, 409]);
-  const other = await comment();
-  assert.equal((await post(visitor, other)).status, 201);
-  assert.equal((await post(visitor, other)).status, 201);
-  assert.equal((await listed(other))?.replies.length, 2);
+test("a visitor has three coins, even when more arrive together, and can take them back", async () => {
+  const id = await idea(), other = await idea(), who = visitor();
+  const statuses = (await Promise.all(Array.from({ length: 6 }, () => addCoin(id, who)))).map(({ status }) => status).sort();
+  assert.deepEqual(statuses, [200, 200, 200, 409, 409, 409]);
+  assert.deepEqual(await seen(id, who.visitorId), { id, title: "Test idea", coins: 3, mine: 3 });
+  assert.equal((await takeCoin(id, who.visitorId)).left, 1);
+  assert.equal((await addCoin(other, who)).status, 200);
+  assert.equal((await readBoard(who.visitorId)).left, 0);
+  assert.equal((await seen(other))?.mine, 0);
 });
 
-test("replies stop at the hourly limit and can't be nested", async () => {
-  const visitor = randomUUID(), parent = await comment();
-  const first = await post(visitor, parent);
-  assert.ok("post" in first && first.post);
-  assert.equal((await post(visitor, first.post.id)).status, 404);
-  for (let sent = 1; sent < 12; sent++) assert.equal((await post(visitor, parent)).status, 201);
-  assert.equal((await post(visitor, parent)).status, 429);
+test("a visitor can't take someone else's coin", async () => {
+  const id = await idea();
+  await addCoin(id, visitor());
+  assert.equal((await takeCoin(id, randomUUID())).left, 3);
+  assert.equal((await seen(id))?.coins, 1);
 });
 
-test("a like counts once for each visitor and can be taken back", async () => {
-  const id = await comment(), visitor = randomUUID();
-  await setLike(id, visitor, true);
-  assert.equal(await setLike(id, visitor, true), 1);
-  assert.equal(await setLike(id, randomUUID(), true), 2);
-  assert.equal((await listed(id, visitor))?.liked, true);
-  assert.equal(await setLike(id, visitor, false), 1);
+test("the tallest pile comes first", async () => {
+  const short = await idea(), tall = await idea();
+  await addCoin(tall, visitor());
+  const order = (await readBoard(null)).ideas.map(({ id }) => id);
+  assert.ok(order.indexOf(tall) < order.indexOf(short));
 });
 
-test("only the writer can delete, replies survive, and the writer can comment again", async () => {
-  const writer = randomUUID(), replier = randomUUID(), id = await comment(writer);
-  const reply = await post(replier, id);
-  assert.ok("post" in reply && reply.post);
-  assert.equal(await deletePost(id, replier), false);
-  assert.equal(await deletePost(id, writer), true);
-  const left = await listed(id);
-  assert.equal(left?.removed, true);
-  assert.equal(left?.body, "");
-  assert.equal(left?.replies.length, 1);
-  assert.equal((await post(writer)).status, 201);
-  // The empty space goes with its last reply.
-  assert.equal(await deletePost(reply.post.id, replier), true);
-  assert.equal(await listed(id), undefined);
+test("taking an idea off the page gives its coins back", async () => {
+  const id = await idea(), other = await idea(), who = visitor();
+  for (let coin = 0; coin < 3; coin++) await addCoin(id, who);
+  await prisma.communityIdea.update({ where: { id }, data: { publishedAt: null } });
+  assert.equal((await addCoin(id, who)).status, 404);
+  assert.equal((await readBoard(who.visitorId)).left, 3);
+  assert.equal((await addCoin(other, who)).status, 200);
 });
 
-test("three different reports hide a post, unless it was approved", async () => {
-  const writer = randomUUID(), id = await comment(writer), kept = await comment(), same = randomUUID();
-  await prisma.communityPost.update({ where: { id: kept }, data: { approvedAt: new Date() } });
-  for (const visitor of [same, same, randomUUID()]) await reportPost(id, visitor);
-  assert.ok(await listed(id));
-  await reportPost(id, randomUUID());
-  for (let count = 0; count < 4; count++) await reportPost(kept, randomUUID());
-  assert.equal(await listed(id), undefined);
-  assert.ok(await listed(kept));
-  // Hidden posts can't be deleted to make room for another.
-  assert.equal(await deletePost(id, writer), false);
-  assert.equal((await post(writer)).status, 409);
+test("a suggestion waits to be published, and stops at five a day", async () => {
+  const who = visitor();
+  for (let sent = 0; sent < 5; sent++) assert.equal((await suggestIdea("Send invoices in dollars", who)).status, 201);
+  assert.equal((await suggestIdea("One more", who)).status, 429);
+  const saved = await prisma.communityIdea.findMany({ where: { visitorId: who.visitorId } });
+  made.push(...saved.map(({ id }) => id));
+  assert.equal(saved.length, 5);
+  assert.equal(await seen(saved[0].id, who.visitorId), undefined);
 });
 
-test("links, phone and account numbers, and our own name are turned away", () => {
-  const accepts = (fields: object) => communityPostSchema.safeParse({ name: "Ada", body: "Clients pay late", ...fields }).success;
-  assert.ok(accepts({}));
-  assert.ok(accepts({ body: "They owe me ₦1,200,000 since 2025. No receipt, no reply..." }));
-  for (const body of ["See https://x.y", "go to cheap.ng now", "mail me@site.com", "Pay 0123456789", "call 0803 123 4567", "ok"]) assert.equal(accepts({ body }), false, body);
-  for (const name of ["Majemu", "The Majemu team", "M a j e m u", " "]) assert.equal(accepts({ name }), false, name);
+test("one network can't flood a pile, and its address is forgotten after a day", async () => {
+  const id = await idea(), network = randomUUID();
+  await prisma.communityCoin.createMany({ data: Array.from({ length: 90 }, () => ({ visitorId: randomUUID(), slot: 1, ideaId: id, networkHash: network })) });
+  assert.equal((await addCoin(id, visitor(network))).status, 429);
+  await prisma.communityCoin.updateMany({ where: { networkHash: network }, data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
+  assert.equal((await addCoin(id, visitor(network))).status, 200);
+  assert.equal(await prisma.communityCoin.count({ where: { networkHash: network } }), 1);
+});
+
+test("links, phone and account numbers are turned away", () => {
+  const accepts = (title: string) => communityIdeaSchema.safeParse({ title }).success;
+  for (const title of ["Send invoices in dollars", "Remind clients 3 days before. Then again"]) assert.ok(accepts(title), title);
+  for (const title of ["See https://x.y", "go to cheap.ng now", "mail me@site.com", "Pay 0123456789", "call 0803 123 4567", "ok", "a".repeat(81)])
+    assert.equal(accepts(title), false, title);
 });

@@ -77,10 +77,20 @@ export async function reportBankTransfer(token: string, reference: string): Prom
     provider: directProvider, providerRef: reference,
     invoice: { publicToken: token, status: { in: ["SENT", "PART_PAID", "PAID"] as ("SENT" | "PART_PAID" | "PAID")[] } },
   };
-  const updated = await prisma.paymentAccount.updateMany({
-    where: { ...where, checkoutState: "READY" }, data: { checkoutState: "REPORTED" },
+  const reported = await prisma.$transaction(async (tx) => {
+    // Only the first report changes the state, so a second tap adds nothing to the history.
+    const [transfer] = await tx.paymentAccount.updateManyAndReturn({
+      where: { ...where, checkoutState: "READY" }, data: { checkoutState: "REPORTED" },
+      select: { invoiceId: true, expectedAmount: true },
+    });
+    if (transfer) {
+      await tx.invoiceEvent.create({ data: {
+        invoiceId: transfer.invoiceId, type: "TRANSFER_REPORTED", metaJson: { reference, amount: transfer.expectedAmount.toString() },
+      } });
+    }
+    return Boolean(transfer);
   });
-  if (updated.count) return { status: 202, state: "AWAITING_CONFIRMATION" };
+  if (reported) return { status: 202, state: "AWAITING_CONFIRMATION" };
 
   const existing = await prisma.paymentAccount.findFirst({ where, select: { checkoutState: true } });
   if (awaitingConfirmation.some((state) => state === existing?.checkoutState)) return { status: 202, state: "AWAITING_CONFIRMATION" };

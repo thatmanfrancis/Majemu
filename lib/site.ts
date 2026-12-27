@@ -11,7 +11,7 @@ export type PublicPage = {
   title: string;
   description: string;
   /** The picture in public/share that shows when someone shares the link. */
-  picture: "home" | "why" | "pricing" | "community" | "company";
+  picture: "home" | "why" | "pricing" | "community" | "company" | "careers";
 };
 
 /** Titles, the one true address, and what a shared link shows. */

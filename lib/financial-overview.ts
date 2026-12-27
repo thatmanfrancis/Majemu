@@ -78,6 +78,57 @@ export async function getFinancialOverview(businessId: string, userId: string, m
   }, { isolationLevel: "RepeatableRead" });
 }
 
+/** What came in and what went out (spending and refunds) each month, from one month to another, in one currency. */
+export async function getMonthlyFlow(businessId: string, userId: string, from: string, to: string, currency: string) {
+  return prisma.$transaction(async (tx) => {
+    if (!await authorizedWorkspace(tx, businessId, userId)) return null;
+    const first = monthBounds(from);
+    const last = monthBounds(to);
+    const rows = await tx.$queryRaw<{ month: string; moneyIn: string; moneyOut: string }[]>`
+      WITH flow AS (
+        SELECT (p."paidAt" + interval '1 hour')::date AS day, p.amount AS "in", 0 AS "out"
+        FROM "Payment" p JOIN "Invoice" i ON i.id = p."invoiceId"
+        WHERE i."businessId" = ${businessId} AND i.type = 'INVOICE' AND p.status = 'SUCCESS' AND p.currency = ${currency}
+          AND p."paidAt" >= ${first.instant.gte} AND p."paidAt" < ${last.instant.lt}
+        UNION ALL
+        SELECT (r."completedAt" + interval '1 hour')::date, 0, r.amount
+        FROM "PaymentRefund" r JOIN "Payment" p ON p.id = r."paymentId" JOIN "Invoice" i ON i.id = p."invoiceId"
+        WHERE i."businessId" = ${businessId} AND i.type = 'INVOICE' AND p.status = 'SUCCESS' AND p.currency = ${currency}
+          AND r.status = 'SUCCEEDED' AND r."completedAt" >= ${first.instant.gte} AND r."completedAt" < ${last.instant.lt}
+        UNION ALL
+        SELECT e."incurredOn", 0, e.amount
+        FROM "Expense" e
+        WHERE e."businessId" = ${businessId} AND e."voidedAt" IS NULL AND e.currency = ${currency}
+          AND e."incurredOn" >= ${first.calendar.gte} AND e."incurredOn" < ${last.calendar.lt}
+      )
+      SELECT to_char(day, 'YYYY-MM') AS month, SUM("in")::numeric(40, 0)::text AS "moneyIn", SUM("out")::numeric(40, 0)::text AS "moneyOut"
+      FROM flow GROUP BY 1
+    `;
+    // Months when nothing happened are still on the chart.
+    const months: { month: string; moneyIn: string; moneyOut: string }[] = [];
+    for (const at = new Date(`${from}-01`); at <= last.calendar.gte; at.setUTCMonth(at.getUTCMonth() + 1)) {
+      const month = dateOnly(at).slice(0, 7);
+      months.push(rows.find((row) => row.month === month) ?? { month, moneyIn: "0", moneyOut: "0" });
+    }
+    return months;
+  }, { isolationLevel: "RepeatableRead" });
+}
+
+/** What was spent in a month, by category, most first. Categories are typed by hand, so capitals don't matter. */
+export async function getSpending(businessId: string, userId: string, month: string, currency: string) {
+  return prisma.$transaction(async (tx) => {
+    if (!await authorizedWorkspace(tx, businessId, userId)) return null;
+    const { calendar } = monthBounds(month);
+    return tx.$queryRaw<{ category: string; amount: string }[]>`
+      SELECT MIN(TRIM(category)) AS category, SUM(amount)::numeric(40, 0)::text AS amount
+      FROM "Expense"
+      WHERE "businessId" = ${businessId} AND "voidedAt" IS NULL AND currency = ${currency}
+        AND "incurredOn" >= ${calendar.gte} AND "incurredOn" < ${calendar.lt}
+      GROUP BY LOWER(TRIM(category)) ORDER BY SUM(amount) DESC, 1
+    `;
+  }, { isolationLevel: "RepeatableRead" });
+}
+
 function csvCell(value: string) {
   // Quoting alone does not prevent spreadsheet formula execution in user-entered fields.
   const safe = /^[\s\u0000-\u001f]*[=+\-@]|^[\t\r\n]/u.test(value) ? "'" + value : value;

@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Children,
+  isValidElement,
   useEffect,
   useId,
   useRef,
@@ -12,6 +14,7 @@ import {
   type CSSProperties,
   type FormEvent,
   type InputHTMLAttributes,
+  type KeyboardEvent,
   type ReactNode,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
@@ -123,15 +126,191 @@ export function Area({ label, hint, wide, hidden, ...input }: Common & Omit<Text
   );
 }
 
+type Listed = { value: string; text: string; disabled: boolean };
+type Inner = { value?: string; disabled?: boolean; children?: ReactNode };
+const words = (nodes: ReactNode): string =>
+  Children.toArray(nodes)
+    .map((node) => (isValidElement<Inner>(node) ? words(node.props.children) : String(node)))
+    .join("");
+const listed = (nodes: ReactNode): Listed[] =>
+  Children.toArray(nodes).flatMap((node) => {
+    if (!isValidElement<Inner>(node)) return [];
+    const { value, disabled, children } = node.props;
+    return node.type === "option" ? [{ value: String(value ?? words(children)), text: words(children), disabled: Boolean(disabled) }] : listed(children);
+  });
+
+/**
+ * Picks one thing from a list. It takes the same props and <option>s as a <select>, and draws its own list:
+ * a menu under the box on a computer, and a sheet from the bottom of a phone.
+ * The real <select> stays underneath, so forms, required and onChange work as usual.
+ */
 export function Choice({ label, hint, wide, hidden, children, ...input }: Common & Omit<SelectHTMLAttributes<HTMLSelectElement>, "hidden">) {
   const id = useId();
+  const select = useRef<HTMLSelectElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const typed = useRef({ text: "", at: 0 });
+  const options = listed(children);
+  const [own, setOwn] = useState(String(input.defaultValue ?? options[0]?.value ?? ""));
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const value = input.value === undefined ? own : String(input.value);
+  const at = options.findIndex((option) => option.value === value);
+
+  const place = () => {
+    const box = button.current!.getBoundingClientRect();
+    const { style } = list.current!;
+    const below = innerHeight - box.bottom - 16;
+    const up = below < 240 && box.top > below;
+    const width = Math.min(Math.max(box.width, 200), innerWidth - 16);
+    style.setProperty("--width", `${width}px`);
+    style.setProperty("--left", `${Math.max(8, Math.min(box.left, innerWidth - width - 8))}px`);
+    style.setProperty("--top", up ? "auto" : `${box.bottom + 6}px`);
+    style.setProperty("--bottom", up ? `${innerHeight - box.top + 6}px` : "auto");
+    style.setProperty("--height", `${Math.min(360, up ? box.top - 16 : below)}px`);
+  };
+
+  const pick = ({ value: next, disabled }: Listed) => {
+    if (disabled) return;
+    list.current?.hidePopover();
+    if (next === value) return;
+    // React hears this as if the person had used the <select>.
+    select.current!.value = next;
+    select.current!.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+
+  /** The next option that can be picked, going down or up from a place in the list. */
+  const step = (from: number, by: 1 | -1) => {
+    let next = from + by;
+    while (options[next]?.disabled) next += by;
+    return options[next] ? next : from;
+  };
+
+  const press = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const { key } = event;
+    // A space is part of a name only while someone is typing one.
+    const typing = open && Date.now() - typed.current.at < 700;
+    const letter = key.length === 1 && (key !== " " || typing) && !event.ctrlKey && !event.metaKey && !event.altKey;
+    if (!open) {
+      if (key !== "ArrowDown" && key !== "ArrowUp" && !letter) return;
+      event.preventDefault();
+      list.current?.showPopover();
+      if (!letter) return;
+    }
+    if (letter) {
+      event.preventDefault();
+      const now = Date.now();
+      typed.current = { text: (typing ? typed.current.text : "") + key.toLowerCase(), at: now };
+      const found = options.findIndex(({ text, disabled }) => !disabled && text.toLowerCase().startsWith(typed.current.text));
+      if (found >= 0) setActive(found);
+      return;
+    }
+    if (key === "Tab") return list.current?.hidePopover();
+    const moves: Record<string, () => number> = {
+      ArrowDown: () => step(active, 1),
+      ArrowUp: () => step(active, -1),
+      Home: () => step(-1, 1),
+      End: () => step(options.length, -1),
+    };
+    if (moves[key]) {
+      event.preventDefault();
+      setActive(moves[key]());
+    } else if (key === "Enter" || key === " ") {
+      event.preventDefault();
+      if (options[active]) pick(options[active]);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    list.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" });
+  }, [open, active]);
+  useEffect(() => {
+    if (!open) return;
+    // The list hangs in place, so it closes when the page moves under it.
+    const away = (event: Event) => {
+      if (event.type === "resize" || !list.current?.contains(event.target as Node)) list.current?.hidePopover();
+    };
+    addEventListener("scroll", away, true);
+    addEventListener("resize", away);
+    return () => {
+      removeEventListener("scroll", away, true);
+      removeEventListener("resize", away);
+    };
+  }, [open]);
+
   return (
     <Box {...{ label, hint, wide, hidden, id }}>
       <div className="select">
-        <select id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...input}>
+        <select
+          {...input}
+          ref={select}
+          tabIndex={-1}
+          aria-hidden="true"
+          // The browser focuses this when something required is missing.
+          onFocus={() => button.current?.focus()}
+          onChange={(event) => {
+            setOwn(event.target.value);
+            input.onChange?.(event);
+          }}
+        >
           {children}
         </select>
-        <Icon name="down" size={18} />
+        <button
+          ref={button}
+          id={id}
+          type="button"
+          className="pick"
+          role="combobox"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={`${id}-list`}
+          aria-activedescendant={open ? `${id}-${active}` : undefined}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          aria-busy={input["aria-busy"]}
+          disabled={input.disabled}
+          popoverTarget={`${id}-list`}
+          onKeyDown={press}
+        >
+          <span>{options[at]?.text}</span>
+          <Icon name="down" size={18} />
+        </button>
+        <div
+          ref={list}
+          id={`${id}-list`}
+          className="options"
+          popover="auto"
+          onBeforeToggle={(event) => {
+            if (event.newState !== "open") return;
+            place();
+            setActive(Math.max(at, 0));
+          }}
+          onToggle={(event) => {
+            setOpen(event.newState === "open");
+            // Safari doesn't focus a button when it's clicked, and the keys are read there.
+            if (event.newState === "open") button.current?.focus({ preventScroll: true });
+          }}
+        >
+          <p aria-hidden="true">{label}</p>
+          <ul role="listbox" aria-label={label}>
+            {options.map((option, index) => (
+              <li
+                key={option.value}
+                id={`${id}-${index}`}
+                role="option"
+                aria-selected={index === at}
+                aria-disabled={option.disabled || undefined}
+                data-active={index === active || undefined}
+                onPointerMove={() => !option.disabled && setActive(index)}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => pick(option)}
+              >
+                <span>{option.text}</span>
+                {index === at && <Icon name="check" size={18} />}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </Box>
   );
@@ -322,18 +501,51 @@ export function CopyLink({ path, className, children = "Copy link" }: { path: st
   );
 }
 
-export function PageHead({ title, lead, back, children }: { title: string; lead?: ReactNode; back?: { name: string; href: string }; children?: ReactNode }) {
+/**
+ * The top of a page. A page inside another one passes `back`: a computer shows the way there as breadcrumbs,
+ * and a phone shows a back button that stays at the top in place of the logo.
+ */
+export function PageHead({
+  title,
+  lead,
+  back,
+  here = title,
+  mark,
+  children,
+}: {
+  title: string;
+  lead?: ReactNode;
+  back?: { name: string; href: string };
+  /** What the breadcrumbs call this page, when it isn't the title. */
+  here?: string;
+  mark?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <>
       {back && (
-        <Link className="back" href={back.href}>
-          <Icon name="back" size={18} />
-          {back.name}
-        </Link>
+        <nav className="trail" aria-label="Breadcrumbs">
+          <ol>
+            <li>
+              <Link href={back.href}>
+                <Icon name="back" size={22} />
+                {back.name}
+              </Link>
+            </li>
+            <li aria-current="page">{here}</li>
+          </ol>
+        </nav>
       )}
       <header className="head">
         <div>
-          <h1>{title}</h1>
+          {mark ? (
+            <div className="named">
+              <h1>{title}</h1>
+              {mark}
+            </div>
+          ) : (
+            <h1>{title}</h1>
+          )}
           {lead && <p>{lead}</p>}
         </div>
         {children && <div className="row">{children}</div>}

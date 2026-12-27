@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { CookieNotice } from "@/components/cookie-notice";
 import { fontClass } from "@/lib/fonts";
 import "./desk.css";
 
@@ -7,5 +8,10 @@ import "./desk.css";
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default function DeskLayout({ children }: { children: ReactNode }) {
-  return <div className={`desk ${fontClass}`}>{children}</div>;
+  return (
+    <div className={`desk ${fontClass}`}>
+      {children}
+      <CookieNotice />
+    </div>
+  );
 }

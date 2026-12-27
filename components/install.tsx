@@ -42,18 +42,20 @@ function stepsHere() {
 /**
  * Puts Majemu on a phone's home screen or a computer's apps. It opens the browser's own install window where there is one,
  * and shows the steps where there isn't. It is hidden inside the installed app, by `.install` in globals.css.
- * `onlyWhenReady` leaves the button out until the browser says that Majemu can be installed and isn't yet.
+ * `label` is what screen readers say when the button is a picture. `onlyWhenReady` leaves the button out until the browser says that Majemu can be installed and isn't yet.
  */
 export function InstallButton({
   children,
   className = "",
   onlyWhenReady,
   tip,
+  label,
 }: {
   children: ReactNode;
   className?: string;
   onlyWhenReady?: boolean;
   tip?: string;
+  label?: string;
 }) {
   const prompt = useSyncExternalStore(
     subscribe,
@@ -77,7 +79,7 @@ export function InstallButton({
   if (onlyWhenReady && !prompt) return null;
   return (
     <>
-      <button type="button" className={`install ${className}`} data-tip={tip} onClick={install}>
+      <button type="button" className={`install ${className}`} data-tip={tip} aria-label={label} onClick={install}>
         {children}
       </button>
       <dialog

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
-import { getFinancialOverview } from "@/lib/financial-overview";
+import { getFinancialOverview, getMonthlyFlow, getSpending } from "@/lib/financial-overview";
 import { invoiceDetails, serializeInvoice } from "@/lib/invoices";
 import { findRecordedMatch } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
@@ -27,6 +27,38 @@ function nextDue(invoice: { dueDate: Date | null; installments: Part[] }) {
 
 const daysLate = (due: Date | null) => (due ? Math.max(0, Math.round((lagosToday(new Date()).getTime() - due.getTime()) / day)) : 0);
 
+/** What is still owed on an invoice, cut up by when it's due. A part that still has to be released has no date yet. */
+function dues(invoice: { dueDate: Date | null; balance: bigint; installments: Part[] }) {
+  const left = invoice.installments.filter((part) => partLeft(part) > 0n);
+  if (!left.some(({ dueDate }) => dueDate)) return [{ due: invoice.dueDate, amount: invoice.balance }];
+  return left.map((part) => ({ due: part.requiresRelease && !part.releasedAt ? null : part.dueDate, amount: partLeft(part) }));
+}
+
+/** Who owes the business, most first, and how much of it is late, due in the next 7 days or due later. */
+function sumOwed(open: { dueDate: Date | null; balance: bigint; installments: Part[]; client: { id: string; name: string } }[]) {
+  const soonEnds = lagosToday(new Date()).getTime() + 7 * day;
+  const clients = new Map<string, { id: string; name: string; amount: bigint; late: bigint; days: number; due: Date | null }>();
+  const owed = { total: 0n, late: 0n, soon: 0n, later: 0n };
+  for (const invoice of open) {
+    const { id, name } = invoice.client;
+    const client = clients.get(id) ?? { id, name, amount: 0n, late: 0n, days: 0, due: null };
+    clients.set(id, client);
+    for (const { due, amount } of dues(invoice)) {
+      const days = daysLate(due);
+      owed.total += amount;
+      client.amount += amount;
+      if (days) {
+        owed.late += amount;
+        client.late += amount;
+        client.days = Math.max(client.days, days);
+      } else if (due && due.getTime() <= soonEnds) owed.soon += amount;
+      else owed.later += amount;
+      if (due && (!client.due || due < client.due)) client.due = due;
+    }
+  }
+  return { ...owed, clients: [...clients.values()].sort((one, other) => (one.amount < other.amount ? 1 : one.amount > other.amount ? -1 : 0)) };
+}
+
 /** Invoices or quotes for the list. Copies used for monthly invoices and discarded drafts are left out. */
 export async function listDocuments(businessId: string, type: "INVOICE" | "QUOTE") {
   const rows = await prisma.invoice.findMany({
@@ -43,6 +75,7 @@ export async function listDocuments(businessId: string, type: "INVOICE" | "QUOTE
       balance: true,
       currency: true,
       firstViewedAt: true,
+      paidAt: true,
       client: { select: { name: true } },
       installments: installmentProgress,
       _count: { select: { paymentAccounts: { where: waitingTransfer } } },
@@ -62,6 +95,7 @@ export async function listDocuments(businessId: string, type: "INVOICE" | "QUOTE
       late: open && type === "INVOICE" ? daysLate(due) : 0,
       total: row.total.toString(),
       paid: row.amountPaid.toString(),
+      paidAt: row.paidAt?.toISOString() ?? null,
       balance: row.balance.toString(),
       opened: Boolean(row.firstViewedAt),
       transfers: _count.paymentAccounts,
@@ -70,8 +104,40 @@ export async function listDocuments(businessId: string, type: "INVOICE" | "QUOTE
 }
 export type DocumentRow = Awaited<ReturnType<typeof listDocuments>>[number];
 
+const lagosDay = (date: Date) => lagosToday(date).getTime() / day;
+
+/** The figures above the invoice list: what is still owed, and how soon clients pay once an invoice is sent. */
+export async function getInvoiceFigures(businessId: string, currency: string) {
+  const [open, paid] = await Promise.all([
+    prisma.invoice.findMany({
+      where: { businessId, currency, ...owed },
+      select: { dueDate: true, balance: true, client: { select: { id: true, name: true } }, installments: installmentProgress },
+    }),
+    prisma.invoice.findMany({
+      where: { businessId, currency, type: "INVOICE", status: "PAID", sentAt: { not: null }, paidAt: { not: null } },
+      select: { sentAt: true, paidAt: true, dueDate: true, installments: { orderBy: { position: "desc" }, take: 1, select: { dueDate: true } } },
+    }),
+  ]);
+  const { total, late, soon, later } = sumOwed(open);
+  const speed = { paid: paid.length, days: 0, onTime: 0, week: 0, longer: 0 };
+  for (const { sentAt, paidAt, dueDate, installments } of paid) {
+    const paidOn = lagosDay(paidAt!);
+    // Money can be recorded with a date from before the invoice was sent.
+    speed.days += Math.max(0, paidOn - lagosDay(sentAt!));
+    const due = installments[0]?.dueDate ?? dueDate;
+    if (!due) continue;
+    const over = paidOn - due.getTime() / day;
+    speed[over <= 0 ? "onTime" : over <= 7 ? "week" : "longer"] += 1;
+  }
+  return { owed: { total, late, soon, later }, speed: { ...speed, days: paid.length ? Math.round(speed.days / paid.length) : 0 } };
+}
+
 const paymentIn = (meta: Prisma.JsonValue) =>
   meta && typeof meta === "object" && !Array.isArray(meta) && typeof meta.paymentId === "string" ? meta.paymentId : undefined;
+
+/** The amount a client said they sent. */
+const reportedIn = (meta: Prisma.JsonValue) =>
+  meta && typeof meta === "object" && !Array.isArray(meta) && typeof meta.amount === "string" ? BigInt(meta.amount) : undefined;
 
 /** The amount behind each payment event. */
 async function paidAmounts(events: { metaJson: Prisma.JsonValue }[]) {
@@ -80,9 +146,12 @@ async function paidAmounts(events: { metaJson: Prisma.JsonValue }[]) {
   return new Map(payments.map(({ id, amount }) => [id, amount]));
 }
 
-export async function getHome(businessId: string, userId: string, month: string) {
-  const [overview, open, drafts, reminders, monthly, events] = await Promise.all([
+export async function getHome(businessId: string, userId: string, month: string, currency: string) {
+  const [overview, flow, spending, open, drafts, reminders, monthly, events] = await Promise.all([
     getFinancialOverview(businessId, userId, month),
+    // From the start of last year, so the chart can show it without asking again.
+    getMonthlyFlow(businessId, userId, `${Number(month.slice(0, 4)) - 1}-01`, month, currency),
+    getSpending(businessId, userId, month, currency),
     prisma.invoice.findMany({
       where: { businessId, ...owed },
       select: {
@@ -90,7 +159,7 @@ export async function getHome(businessId: string, userId: string, month: string)
         dueDate: true,
         balance: true,
         currency: true,
-        client: { select: { name: true } },
+        client: { select: { id: true, name: true } },
         installments: installmentProgress,
         paymentAccounts: { where: waitingTransfer, orderBy: { createdAt: "desc" }, select: { id: true, expectedAmount: true, checkoutState: true } },
       },
@@ -154,12 +223,15 @@ export async function getHome(businessId: string, userId: string, month: string)
     .sort((one, other) => other.days - one.days);
   return {
     overview,
+    flow: flow ?? [],
+    spending: spending ?? [],
+    owed: sumOwed(open.filter((invoice) => invoice.currency === currency)),
     transfers,
     late,
     drafts,
     reminders,
     monthly,
-    events: events.map(({ metaJson, ...event }) => ({ ...event, amount: paid.get(paymentIn(metaJson) ?? "") })),
+    events: events.map(({ metaJson, ...event }) => ({ ...event, amount: event.type === "TRANSFER_REPORTED" ? reportedIn(metaJson) : paid.get(paymentIn(metaJson) ?? "") })),
   };
 }
 
@@ -258,7 +330,7 @@ export async function getDocument(businessId: string, id: string) {
     reminders: invoice.reminders,
     events: invoice.events.map(({ metaJson, ...event }) => ({
       ...event,
-      amount: invoice.payments.find(({ id }) => id === paymentIn(metaJson))?.amount.toString(),
+      amount: (event.type === "TRANSFER_REPORTED" ? reportedIn(metaJson) : invoice.payments.find(({ id }) => id === paymentIn(metaJson))?.amount)?.toString(),
     })),
     edits: invoice.messageEdits,
     expenses: invoice.expenses.map(({ amount, ...expense }) => ({ ...expense, amount: amount.toString() })),

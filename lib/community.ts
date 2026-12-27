@@ -1,21 +1,19 @@
 import "server-only";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { Prisma } from "@prisma/client";
 import { cookies, headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 
 const cookieName = "majemu_visitor";
-const pageSize = 20;
-/** A post hides itself once this many visitors have reported it. */
-const reportsToHide = 3;
+export const coinsEach = 3;
 const hour = 60 * 60 * 1000;
-const hourlyReplies = 12;
-// Phone networks put many people behind one address, so this is only a stop for floods.
-const hourlyPostsPerNetwork = 40;
+const dailySuggestions = 5;
+// Phone networks put many people behind one address, so these are only a stop for floods.
+const hourlyCoinsPerNetwork = 90;
+const hourlySuggestionsPerNetwork = 30;
 
 const hash = (value: string) => createHash("sha256").update(value).digest("base64url");
 
-/** The visitor behind this request, or null if they have never posted, liked or reported. */
+/** The visitor behind this request, or null if they have never used a coin or suggested anything. */
 export async function currentVisitor() {
   const token = (await cookies()).get(cookieName)?.value;
   return token && /^[\w-]{43}$/.test(token) ? hash(token) : null;
@@ -43,109 +41,62 @@ export async function currentNetwork() {
   return address && secret ? createHmac("sha256", secret).update(address).digest("base64url") : null;
 }
 
-const visible = { hiddenAt: null } satisfies Prisma.CommunityPostWhereInput;
+type Visitor = { visitorId: string; networkHash: string | null };
 
-const postFields = (visitorId: string | null) =>
-  ({
-    id: true,
-    name: true,
-    body: true,
-    createdAt: true,
-    removedAt: true,
-    visitorId: true,
-    _count: { select: { likes: true } },
-    likes: { where: { visitorId: visitorId ?? "" }, select: { postId: true } },
-  }) satisfies Prisma.CommunityPostSelect;
+const published = { publishedAt: { not: null } };
 
-type Row = Prisma.CommunityPostGetPayload<{ select: ReturnType<typeof postFields> }>;
-
-const present = ({ visitorId: writer, _count, likes, removedAt, ...post }: Row, visitorId: string | null) => ({
-  ...post,
-  removed: Boolean(removedAt),
-  likes: _count.likes,
-  liked: likes.length > 0,
-  mine: writer === visitorId,
-});
-
-export async function listComments(visitorId: string | null, { sort, page }: { sort: "new" | "liked"; page: number }) {
-  const where = { parentId: null, ...visible };
-  const newest = [{ createdAt: "desc" }, { id: "desc" }] satisfies Prisma.CommunityPostOrderByWithRelationInput[];
-  const [rows, total, own] = await Promise.all([
-    prisma.communityPost.findMany({
-      where,
-      orderBy: sort === "liked" ? [{ likes: { _count: "desc" } }, ...newest] : newest,
-      skip: page * pageSize,
-      take: pageSize + 1,
-      select: { ...postFields(visitorId), replies: { where: visible, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 100, select: postFields(visitorId) } },
-    }),
-    prisma.communityPost.count({ where: { ...where, removedAt: null } }),
-    visitorId ? prisma.communityPost.findUnique({ where: { commentBy: visitorId }, select: { id: true } }) : null,
-  ]);
-  return {
-    comments: rows.slice(0, pageSize).map(({ replies, ...comment }) => ({ ...present(comment, visitorId), replies: replies.map((reply) => present(reply, visitorId)) })),
-    total,
-    more: rows.length > pageSize,
-    commented: Boolean(own),
-  };
-}
-
-type NewPost = { visitorId: string; networkHash: string | null; name: string; body: string; parentId?: string };
-
-export async function addPost({ visitorId, networkHash, name, body, parentId }: NewPost) {
-  const now = Date.now();
-  // Network addresses are only needed for the limit below, so they don't outlive the day.
-  await prisma.communityPost.updateMany({ where: { networkHash: { not: null }, createdAt: { lt: new Date(now - 24 * hour) } }, data: { networkHash: null } });
-
-  const lately = { createdAt: { gt: new Date(now - hour) } };
-  const [replies, fromNetwork, parent] = await Promise.all([
-    parentId ? prisma.communityPost.count({ where: { visitorId, parentId: { not: null }, ...lately } }) : 0,
-    networkHash ? prisma.communityPost.count({ where: { networkHash, ...lately } }) : 0,
-    parentId ? prisma.communityPost.findFirst({ where: { id: parentId, parentId: null, removedAt: null, ...visible }, select: { id: true } }) : null,
-  ]);
-  if (parentId && !parent) return { status: 404, message: "That comment is no longer here." } as const;
-  if (replies >= hourlyReplies || fromNetwork >= hourlyPostsPerNetwork) return { status: 429, message: "That’s a lot of posts. Try again in an hour." } as const;
-
-  try {
-    const post = await prisma.communityPost.create({
-      data: { visitorId, networkHash, name, body, parentId, commentBy: parentId ? null : visitorId },
-      select: postFields(visitorId),
-    });
-    return { status: 201, post: { ...present(post, visitorId), replies: [] } } as const;
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
-      return { status: 409, message: "You’ve already commented. You can delete your comment and write a new one." } as const;
-    throw error;
-  }
-}
-
-/** Deletes a visitor's own post. One with replies leaves an empty space, so the replies still make sense. */
-export async function deletePost(id: string, visitorId: string) {
-  return prisma.$transaction(async (tx) => {
-    // Hidden posts can't be deleted, or deleting would be a way to post again after breaking the rules.
-    const { count } = await tx.communityPost.updateMany({
-      where: { id, visitorId, removedAt: null, ...visible },
-      data: { removedAt: new Date(), name: "", body: "", commentBy: null },
-    });
-    const empty = { removedAt: { not: null }, replies: { none: {} } };
-    // The second pass clears a deleted comment whose last reply went in the first.
-    for (let pass = 0; count && pass < 2; pass++) await tx.communityPost.deleteMany({ where: empty });
-    return count > 0;
+/** Every idea on the page, tallest pile first, with how many of its coins are this visitor's. */
+export async function readBoard(visitorId: string | null) {
+  const rows = await prisma.communityIdea.findMany({
+    where: published,
+    orderBy: [{ coins: { _count: "desc" } }, { publishedAt: "asc" }, { id: "asc" }],
+    select: { id: true, title: true, _count: { select: { coins: true } }, coins: { where: { visitorId: visitorId ?? "" }, select: { slot: true } } },
   });
+  const ideas = rows.map(({ _count, coins, ...idea }) => ({ ...idea, coins: _count.coins, mine: coins.length }));
+  return { ideas, left: coinsEach - ideas.reduce((used, { mine }) => used + mine, 0) };
 }
 
-const openPost = (id: string) => prisma.communityPost.findFirst({ where: { id, removedAt: null, ...visible }, select: { id: true } });
+export type Board = Awaited<ReturnType<typeof readBoard>>;
 
-export async function setLike(postId: string, visitorId: string, liked: boolean) {
-  if (!(await openPost(postId))) return null;
-  if (liked) await prisma.communityLike.createMany({ data: { postId, visitorId }, skipDuplicates: true });
-  else await prisma.communityLike.deleteMany({ where: { postId, visitorId } });
-  return prisma.communityLike.count({ where: { postId } });
+/** Network addresses are only needed for the hourly limits, so they don't outlive the day. */
+async function forgetNetworks() {
+  const old = { where: { networkHash: { not: null }, createdAt: { lt: new Date(Date.now() - 24 * hour) } }, data: { networkHash: null } };
+  await Promise.all([prisma.communityCoin.updateMany(old), prisma.communityIdea.updateMany(old)]);
 }
 
-export async function reportPost(postId: string, visitorId: string) {
-  if (!(await openPost(postId))) return false;
-  await prisma.communityReport.createMany({ data: { postId, visitorId }, skipDuplicates: true });
-  if ((await prisma.communityReport.count({ where: { postId } })) >= reportsToHide)
-    await prisma.communityPost.updateMany({ where: { id: postId, approvedAt: null, hiddenAt: null }, data: { hiddenAt: new Date() } });
-  return true;
+export async function addCoin(ideaId: string, { visitorId, networkHash }: Visitor) {
+  await forgetNetworks();
+  const [idea, fromNetwork] = await Promise.all([
+    prisma.communityIdea.findFirst({ where: { id: ideaId, ...published }, select: { id: true } }),
+    networkHash ? prisma.communityCoin.count({ where: { networkHash, createdAt: { gt: new Date(Date.now() - hour) } } }) : 0,
+    // Coins on an idea that was taken off the page come back.
+    prisma.communityCoin.deleteMany({ where: { visitorId, idea: { publishedAt: null } } }),
+  ]);
+  if (!idea) return { status: 404, message: "That idea is no longer here." } as const;
+  if (fromNetwork >= hourlyCoinsPerNetwork) return { status: 429, message: "Lots of coins are coming from your network. Try again in an hour." } as const;
+  for (let slot = 1; slot <= coinsEach; slot++) {
+    const { count } = await prisma.communityCoin.createMany({ data: { visitorId, slot, ideaId, networkHash }, skipDuplicates: true });
+    if (count) return { status: 200, board: await readBoard(visitorId) } as const;
+  }
+  return { status: 409, message: "You’ve used all three coins. Take one back to move it." } as const;
+}
+
+export async function takeCoin(ideaId: string, visitorId: string) {
+  const coin = await prisma.communityCoin.findFirst({ where: { visitorId, ideaId }, orderBy: { slot: "desc" }, select: { slot: true } });
+  if (coin) await prisma.communityCoin.deleteMany({ where: { visitorId, ideaId, slot: coin.slot } });
+  return readBoard(visitorId);
+}
+
+/** Keeps a suggestion for us to read. It isn't on the page until we publish it. */
+export async function suggestIdea(title: string, { visitorId, networkHash }: Visitor) {
+  await forgetNetworks();
+  const now = Date.now();
+  const [today, fromNetwork] = await Promise.all([
+    prisma.communityIdea.count({ where: { visitorId, createdAt: { gt: new Date(now - 24 * hour) } } }),
+    networkHash ? prisma.communityIdea.count({ where: { networkHash, createdAt: { gt: new Date(now - hour) } } }) : 0,
+  ]);
+  if (today >= dailySuggestions || fromNetwork >= hourlySuggestionsPerNetwork)
+    return { status: 429, message: "That’s a lot of ideas. Send more tomorrow." } as const;
+  await prisma.communityIdea.create({ data: { title, visitorId, networkHash } });
+  return { status: 201 } as const;
 }

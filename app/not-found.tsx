@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NotFoundStyles } from "@/components/not-found-styles";
 import PublicLayoutProvider from "@/components/public-layout-provider";
-import "./(public)/public.css";
-import "./(public)/pages.css";
 
 export const metadata: Metadata = { title: "Page not found | Majemu" };
 
@@ -10,6 +9,7 @@ export const metadata: Metadata = { title: "Page not found | Majemu" };
 export default function NotFound() {
   return (
     <PublicLayoutProvider>
+      <NotFoundStyles />
       <section className="lost" data-tone="dark">
         <h1>There’s nothing here.</h1>
         <p>The address may be wrong, or the page may have moved.</p>

@@ -191,3 +191,13 @@ test("staff cannot confirm or answer for a payment", async () => {
   assert.equal((await invoice.answer(reference, true, staffId)).status, 404);
   await invoice.expectPaid("0", 0);
 });
+
+test("the history keeps the first time a client reports a transfer", async () => {
+  const { token, start, report } = await setup();
+  const reference = await start();
+  await Promise.all([report(reference), report(reference)]);
+  await report(reference);
+  await report("MJM-0000000000000000");
+  const events = await prisma.invoiceEvent.findMany({ where: { type: "TRANSFER_REPORTED", invoice: { publicToken: token } } });
+  assert.deepEqual(events.map(({ metaJson }) => metaJson), [{ reference, amount: half }]);
+});

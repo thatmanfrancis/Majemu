@@ -191,3 +191,99 @@ dialog.install-help.install-help {
     cursor: pointer;
   }
 }
+
+/* The cookie notice, which is also the same everywhere. */
+.cookie-notice.cookie-notice {
+  position: fixed;
+  z-index: 20;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: calc(30px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px 12px;
+  box-sizing: border-box;
+  width: min(340px, 100% - 32px);
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #d6d6d6;
+  outline: 0;
+  border-radius: 16px;
+  color: #050505;
+  background: #fff;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.28);
+  animation: cookie-in 0.45s 0.4s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  img {
+    width: 34px;
+    height: auto;
+  }
+  p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  > div {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  button {
+    min-width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    background: #050505;
+    cursor: pointer;
+    &:hover {
+      background: #333;
+    }
+  }
+  /* Decline */
+  button:first-child {
+    border: 1.5px solid #050505;
+    color: #050505;
+    background: #fff;
+    &:hover {
+      background: #ececec;
+    }
+  }
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  :is(button, a):focus-visible {
+    outline: 2px solid #050505;
+    outline-offset: 3px;
+  }
+}
+@media (max-width: 760px) {
+  .cookie-notice.cookie-notice {
+    right: 16px;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+  /* Clear of the bar at the bottom of the dashboard. */
+  .dash:has(nav.bar) .cookie-notice.cookie-notice {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+}
+/* The public menu fills a phone's screen. */
+.site:has(header.open) .cookie-notice.cookie-notice {
+  display: none;
+}
+@keyframes cookie-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cookie-notice.cookie-notice {
+    animation: none;
+  }
+}

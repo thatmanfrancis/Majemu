@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { TurningObject } from "@/components/turning-object";
-import { company, policiesAreDraft } from "@/lib/company";
+import { company } from "@/lib/company";
 import type { ObjectName } from "@/lib/objects";
 
 export type Chapter = { id: string; title: string; body: ReactNode };
@@ -36,15 +36,11 @@ export function PolicyPage({ title, summary, object, objectAlt, chapters }: Prop
     <>
       <section className="policy-top" data-tone="light">
         <div>
-          <div>
-            <h1>{title}</h1>
-            <p>{summary}</p>
-            <p className="when">
-              Updated {company.policiesUpdated}.{policiesAreDraft && " Draft until our business name and address are added."}
-            </p>
-          </div>
-          <TurningObject name={object} alt={objectAlt} sizes="(max-width: 820px) 80vw, 560px" />
+          <h1>{title}</h1>
+          <p>{summary}</p>
+          <p className="when">Last updated {company.policiesUpdated}</p>
         </div>
+        <TurningObject name={object} alt={objectAlt} sizes="(max-width: 820px) 270px, 320px" />
       </section>
       <div className="policy" data-tone="light">
         <nav className="toc" aria-label="On this page">

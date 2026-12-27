@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CookieNotice } from "@/components/cookie-notice";
 import Footer from "@/components/footer";
 import Header from "@/components/header";
 import { SiteMotion } from "@/components/site-motion";
@@ -13,6 +14,7 @@ export default function PublicLayoutProvider({ children }: { children: ReactNode
         <main>{children}</main>
         <Footer />
       </WaitlistProvider>
+      <CookieNotice />
       <SiteMotion />
     </div>
   );

@@ -46,9 +46,11 @@ html:has(.dash dialog[open]) {
     --soft: #f3f3f3;
     --side: 252px;
     font:
-      400 16px/1.5 var(--font-body),
+      400 15.5px/1.5 var(--font-body),
       system-ui,
       sans-serif;
+    /* Clear of the notch when a phone is on its side. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
     color: var(--k);
     background: #fff;
     -webkit-font-smoothing: antialiased;
@@ -72,18 +74,18 @@ html:has(.dash dialog[open]) {
   h2,
   .big {
     font:
-      400 1em/1.05 var(--font-head),
-      "Arial Black",
+      600 1em/1.15 var(--font-head),
+      system-ui,
       sans-serif;
     letter-spacing: -0.02em;
     text-wrap: balance;
     overflow-wrap: anywhere;
   }
   h1 {
-    font-size: 44px;
+    font-size: 32px;
   }
   h2 {
-    font-size: 23px;
+    font-size: 19px;
   }
   h3 {
     font-size: 16px;
@@ -93,7 +95,7 @@ html:has(.dash dialog[open]) {
     font-variant-numeric: tabular-nums;
   }
   .big {
-    font-size: 34px;
+    font-size: 32px;
   }
   .big.small {
     font-size: 23px;
@@ -168,10 +170,9 @@ html:has(.dash dialog[open]) {
   .light {
     color: var(--k);
     background: #fff;
-    border-color: var(--line);
   }
   .light:hover {
-    border-color: var(--k);
+    background: #ececec;
   }
   .black .button {
     border-color: #6b6b6b;
@@ -487,8 +488,9 @@ html:has(.dash dialog[open]) {
     gap: 20px;
   }
   .head p {
-    margin-top: 10px;
-    font-size: 17px;
+    margin-top: 6px;
+    font-size: 16px;
+    text-wrap: balance;
     color: var(--quiet);
   }
   .row {
@@ -506,16 +508,59 @@ html:has(.dash dialog[open]) {
   .apart.start {
     align-items: flex-start;
   }
-  .back {
-    display: inline-flex;
+  /* The way back: breadcrumbs here, and a bar with a back button on a phone. */
+  .trail {
+    max-width: none;
+    margin: -14px 0 -24px;
+    padding: 0;
+    border: 0;
+    font-size: 14px;
+  }
+  .trail ol {
+    display: flex;
     align-items: center;
-    align-self: flex-start;
-    gap: 6px;
+    gap: 9px;
+    width: 100%;
+  }
+  .trail a {
+    display: flex;
+    align-items: center;
     min-height: 44px;
-    margin: -12px 0 -18px;
-    font-weight: 600;
-    color: inherit;
+    color: var(--quiet);
     text-decoration: none;
+  }
+  .trail a:hover {
+    color: var(--k);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .trail svg {
+    display: none;
+  }
+  .trail li + li {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: 500;
+  }
+  .trail li + li::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin: 0 11px 2px 0;
+    border: solid #8a8a8a;
+    border-width: 1.5px 1.5px 0 0;
+    rotate: 45deg;
+  }
+  .named {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .named .status {
+    flex: none;
+    align-self: center;
   }
   .stack {
     display: flex;
@@ -616,12 +661,12 @@ html:has(.dash dialog[open]) {
     container-type: inline-size;
   }
   .hero .big.amount {
-    font-size: min(clamp(42px, 5.6vw, 80px), 100cqi / (var(--letters) * 0.8));
+    font-size: min(clamp(42px, 5.6vw, 80px), 100cqi / (var(--letters) * 0.62));
     white-space: nowrap;
   }
   @media (min-width: 761px) {
     .hero .object ~ div .big.amount {
-      font-size: min(clamp(42px, 5.6vw, 80px), 52cqi / (var(--letters) * 0.8));
+      font-size: min(clamp(42px, 5.6vw, 80px), 52cqi / (var(--letters) * 0.62));
     }
   }
   .hero .big.small {
@@ -654,6 +699,503 @@ html:has(.dash dialog[open]) {
     top: 60px;
     right: 40px;
     height: 330px;
+  }
+  /* The coins are wide, so they give way to the words beside them. */
+  @media (min-width: 761px) {
+    .hero.empty .coins-picture {
+      width: min(649px, 52cqi);
+      height: auto;
+    }
+    tbody td:not(.end) {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+
+  /* Home: panels in pairs, and the charts in them */
+  .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: 20px;
+  }
+  .pair + .pair,
+  .pair + .panel {
+    margin-top: -8px;
+  }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 24px;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: inset 0 0 0 1px #e2e2e2;
+  }
+  .panel.black {
+    background: var(--k);
+    box-shadow: none;
+  }
+  .panel p {
+    font-size: 14px;
+  }
+  .panel h2 + p,
+  .panel .apart + p {
+    margin-top: 4px;
+  }
+  .panel .apart > .link {
+    margin: -10px 0;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .panel > .link {
+    margin: -8px 0 -10px;
+    font-size: 14px;
+  }
+  .panel small {
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .panel small.strong {
+    font-weight: 600;
+    color: var(--k);
+  }
+  .panel dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .panel dt {
+    display: flex;
+    align-items: center;
+    font-size: 13.5px;
+    color: var(--quiet);
+  }
+  .panel.black dt {
+    color: #c4c4c4;
+  }
+  .pair.loose {
+    align-items: start;
+  }
+
+  /* The invoice list */
+  .figures > .panel {
+    justify-content: space-between;
+  }
+  .speed .big {
+    margin: 10px 0 2px;
+    font-size: 30px;
+  }
+  .speed .ranks {
+    gap: 12px;
+  }
+  .find {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .find .search {
+    flex: 0 1 290px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    flex: none;
+    min-height: 44px;
+    padding: 0 15px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-size: 14.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .chip:hover {
+    border-color: var(--k);
+  }
+  .chip span {
+    margin-left: 4px;
+    font-weight: 500;
+    color: var(--quiet);
+  }
+  .chip[aria-pressed="true"] {
+    color: #fff;
+    background: var(--k);
+    border-color: var(--k);
+  }
+  .chip[aria-pressed="true"] span {
+    color: #c4c4c4;
+  }
+  .month-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--k);
+  }
+  .month-head h2 {
+    flex: none;
+  }
+  .month-head small {
+    text-align: right;
+  }
+  .docs a {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) 120px minmax(0, 0.9fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 20px;
+    min-height: 76px;
+    padding: 12px 0;
+    border-bottom: 1px solid #ececec;
+    color: inherit;
+    text-decoration: none;
+  }
+  .docs li:last-child a {
+    border: 0;
+  }
+  .docs a:hover {
+    background: #f7f7f7;
+  }
+  .docs a > span:first-child > b {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .docs .status {
+    align-self: center;
+    justify-self: start;
+  }
+  .docs .when.strong {
+    font-weight: 600;
+    color: var(--k);
+  }
+  .docs .sum {
+    text-align: right;
+  }
+  .docs .number {
+    font-weight: 600;
+  }
+  .docs .meter {
+    gap: 2px;
+    width: 84px;
+    height: 6px;
+    margin: 6px 0 0 auto;
+  }
+
+  /* One invoice */
+  .asks {
+    display: grid;
+    gap: 10px;
+  }
+  .ask {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 24px;
+    padding: 18px 24px;
+    border-radius: 16px;
+    background: var(--soft);
+  }
+  .ask.plain {
+    background: #fff;
+    box-shadow: inset 0 0 0 1px #e2e2e2;
+  }
+  .ask b {
+    font-size: 16px;
+  }
+  .ask > :last-child:not(:first-child) {
+    flex: none;
+  }
+  .still {
+    container-type: inline-size;
+    gap: 26px;
+    padding: 28px;
+  }
+  .still p:not(.big, .alert) {
+    font-size: 15px;
+  }
+  .still .alert {
+    color: var(--k);
+  }
+  .still .big.amount {
+    margin: 6px 0 8px;
+    font-size: min(48px, 100cqi / (var(--letters) * 0.62));
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+  }
+  .rows .end {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .rows .status {
+    align-self: center;
+  }
+  .rows .link {
+    min-height: 0;
+    padding: 11px 0;
+    margin: -11px 0;
+    font-size: 14px;
+  }
+  .rows > li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 0;
+    border-top: 1px solid #ececec;
+  }
+  .rows > li:first-child {
+    padding-top: 0;
+    border: 0;
+  }
+  .rows > li:last-child {
+    padding-bottom: 0;
+  }
+  .black .rows > li {
+    border-color: #2a2a2a;
+  }
+  .rows .number,
+  .ranks .number {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .rows > li > :not(:first-child) {
+    flex: none;
+  }
+  .rows a:not([class]) {
+    color: inherit;
+    text-decoration: none;
+  }
+  .rows a:not([class]):hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .ranks {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .ranks > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 16px;
+  }
+  .rank {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 2px;
+    height: 10px;
+  }
+  .rank i {
+    min-width: 3px;
+    background: #8f8f8f;
+  }
+  .rank i:last-child {
+    border-radius: 0 4px 4px 0;
+  }
+  .rank .full {
+    background: var(--k);
+  }
+  .owed {
+    container-type: inline-size;
+    position: relative;
+    justify-content: space-between;
+    gap: 30px;
+    min-height: 300px;
+    padding: 28px;
+    overflow: hidden;
+  }
+  .owed > :not(.object) {
+    position: relative;
+  }
+  .owed > .object {
+    position: absolute;
+    top: -24px;
+    right: -30px;
+    width: min(344px, 46cqi);
+    height: auto;
+  }
+  .owed > .object.paper-picture {
+    top: 24px;
+    right: 24px;
+    width: auto;
+    height: 250px;
+  }
+  .owed p:not(.big) {
+    font-size: 15px;
+  }
+  .owed .big {
+    margin-top: 6px;
+    font-size: clamp(34px, 9cqi, 54px);
+    letter-spacing: -0.015em;
+  }
+  .owed .big:not(.amount) {
+    max-width: 9ch;
+  }
+  /* Long amounts get smaller, so that they stay on one line and clear of the coins. */
+  .owed .big.amount {
+    font-size: min(clamp(38px, 9cqi, 54px), 52cqi / (var(--letters) * 0.56));
+    white-space: nowrap;
+  }
+  .owed > :is(.light, .button) {
+    align-self: flex-start;
+  }
+  .ages {
+    display: flex;
+    gap: 3px;
+    height: 12px;
+  }
+  .ages i {
+    min-width: 4px;
+    border-radius: 3px;
+  }
+  .ages .late,
+  .key.late::before {
+    background: #fff;
+  }
+  .ages .soon,
+  .key.soon::before {
+    background: #a3a3a3;
+  }
+  .ages .later,
+  .key.later::before {
+    background: #5a5a5a;
+  }
+  .panel .ages + dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 32px;
+    margin-top: 14px;
+  }
+  .panel .ages + dl dd {
+    margin: 2px 0 0 18px;
+  }
+  .panel .key {
+    gap: 8px;
+  }
+  .panel .key::before {
+    width: 10px;
+    height: 10px;
+  }
+  .panel .key.half::before {
+    background: #8f8f8f;
+  }
+  .range {
+    flex: none;
+    width: 176px;
+    margin: -8px 0;
+  }
+  .range .pick {
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .reading {
+    display: grid;
+    gap: 10px;
+  }
+  .reading dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 40px;
+  }
+  .reading dd {
+    font: 600 22px/1.3 var(--font-head), system-ui, sans-serif;
+    letter-spacing: -0.01em;
+  }
+  .chart {
+    --tall: 200px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  .scale {
+    position: relative;
+    width: 48px;
+    height: var(--tall);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--quiet);
+  }
+  .scale span {
+    position: absolute;
+    translate: 0 50%;
+    white-space: nowrap;
+  }
+  .months {
+    position: relative;
+    display: grid;
+    gap: 4px;
+  }
+  .months hr {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    margin: 0;
+    border: 0;
+    background: #ececec;
+  }
+  .month {
+    position: relative;
+    width: 100%;
+    border-radius: 10px;
+    font-size: 13.5px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .month[aria-pressed="true"] {
+    font-weight: 600;
+    background: #0505050d;
+  }
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+    height: var(--tall);
+  }
+  .bars i {
+    width: min(22px, 34%);
+    border-radius: 4px 4px 0 0;
+    background: #8f8f8f;
+  }
+  .bars .full {
+    background: var(--k);
+  }
+  .month .name {
+    display: block;
+    padding: 9px 0;
+  }
+
+  /* Long names and notes end in … where the full text is one tap away. */
+  .rows:not(.full) > li > span:first-child > :is(b, small),
+  .ranks b:first-child,
+  .ranks small,
+  th > :is(a, button) > :is(b, small),
+  .me :is(b, small),
+  .choices :is(b, small),
+  .list > li > span > a > b {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  h1,
+  .rows.full b,
+  .card h2,
+  .card .apart > div > :is(b, small) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
   }
 
   /* Lists of things */
@@ -711,6 +1253,18 @@ html:has(.dash dialog[open]) {
   .time li.strong::before {
     background: var(--k);
   }
+  .time.joined li {
+    position: relative;
+  }
+  .time.joined li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 22px;
+    bottom: -20px;
+    left: 4.5px;
+    width: 1px;
+    background: #dcdcdc;
+  }
   .status {
     display: inline-block;
     align-self: flex-start;
@@ -723,7 +1277,8 @@ html:has(.dash dialog[open]) {
     color: var(--k);
     background: #e2e2e2;
   }
-  .status:is(.paid, .on) {
+  /* What needs you is black. What is done goes quiet. */
+  .status:is(.late, .on) {
     color: #fff;
     background: var(--k);
   }
@@ -731,14 +1286,12 @@ html:has(.dash dialog[open]) {
     background: #fff;
     box-shadow: inset 0 0 0 1px #8a8a8a;
   }
-  .status.late {
-    background: #fff;
-    box-shadow: inset 0 0 0 2px var(--k);
-  }
-  .status.void {
-    padding-left: 0;
+  .status:is(.paid, .void) {
+    padding-inline: 0;
     color: var(--quiet);
     background: none;
+  }
+  .status.void {
     text-decoration: line-through;
   }
 
@@ -747,10 +1300,6 @@ html:has(.dash dialog[open]) {
     display: flex;
     gap: 3px;
     height: 12px;
-  }
-  .meter.tall {
-    gap: 5px;
-    height: 44px;
   }
   .meter i {
     min-width: 3px;
@@ -771,11 +1320,6 @@ html:has(.dash dialog[open]) {
   }
   .black .meter .half {
     background: repeating-linear-gradient(135deg, #fff 0 3px, #3d3d3d 3px 9px);
-  }
-  .under {
-    display: flex;
-    gap: 5px;
-    margin-top: 14px;
   }
   .key {
     display: inline-flex;
@@ -948,7 +1492,7 @@ html:has(.dash dialog[open]) {
   fieldset {
     display: block;
   }
-  .field :is(input, select, textarea) {
+  .field :is(input, textarea) {
     width: 100%;
     min-height: 50px;
     padding: 0 15px;
@@ -970,7 +1514,7 @@ html:has(.dash dialog[open]) {
     color: #767676;
     opacity: 1;
   }
-  .field :is(input, select, textarea):focus {
+  .field :is(input, textarea):focus {
     border-color: var(--k);
     box-shadow: 0 0 0 1px var(--k);
   }
@@ -983,15 +1527,86 @@ html:has(.dash dialog[open]) {
   .before {
     position: relative;
   }
+  /* The browser's own box sits underneath, for the form. The button and the list on top are ours. */
   .select select {
-    padding-right: 42px;
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 50px;
+    padding: 0 13px 0 15px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-weight: 400;
+    text-align: left;
+    color: var(--k);
+    background: #fff;
+    transition: border-color 0.15s;
+  }
+  .pick:is(:hover, [aria-expanded="true"]):not(:disabled) {
+    border-color: var(--k);
+  }
+  .pick[aria-expanded="true"] {
+    box-shadow: 0 0 0 1px var(--k);
+  }
+  .pick svg {
+    transition: rotate 0.2s;
+  }
+  .pick[aria-expanded="true"] svg {
+    rotate: 180deg;
+  }
+  .pick > span,
+  .options li > span {
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .select svg {
-    position: absolute;
-    top: 16px;
-    right: 13px;
-    pointer-events: none;
+  .options {
+    position: fixed;
+    inset: var(--top) auto var(--bottom) var(--left);
+    width: var(--width);
+    max-height: var(--height);
+    padding: 6px;
+    border: 1px solid #dcdcdc;
+    border-radius: 12px;
+    color: var(--k);
+    background: #fff;
+    box-shadow: 0 18px 44px #0000002e;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .options:popover-open {
+    animation: dash-appear 0.12s;
+  }
+  .options > p {
+    display: none;
+  }
+  .options li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 42px;
+    padding: 0 11px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .options li[data-active] {
+    background: var(--soft);
+  }
+  .options li[aria-selected="true"] {
+    font-weight: 600;
+  }
+  .options li[aria-disabled] {
+    color: #767676;
+    cursor: default;
   }
   .before > span {
     position: absolute;
@@ -1098,7 +1713,7 @@ html:has(.dash dialog[open]) {
   .drawer {
     width: min(520px, 100% - 28px);
     height: calc(100% - 28px);
-    margin: 14px 14px 14px auto;
+    margin: 14px max(14px, env(safe-area-inset-right)) 14px auto;
     border-radius: 18px;
     overflow: hidden;
     animation: dash-side 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1475,7 +2090,8 @@ html:has(.dash dialog[open]) {
     main {
       padding-inline: 32px;
     }
-    .beside:not(.even) {
+    .beside:not(.even),
+    .pair {
       grid-template-columns: minmax(0, 1fr);
     }
     .editor .follow {
@@ -1487,10 +2103,10 @@ html:has(.dash dialog[open]) {
   @media (max-width: 760px) {
     --side: 0px;
     h1 {
-      font-size: 33px;
+      font-size: 27px;
     }
     h2 {
-      font-size: 21px;
+      font-size: 18px;
     }
     .frame {
       display: block;
@@ -1506,7 +2122,7 @@ html:has(.dash dialog[open]) {
       align-items: center;
       justify-content: space-between;
       gap: 20px;
-      padding: 10px 18px;
+      padding: calc(10px + env(safe-area-inset-top)) 18px 10px;
       background: #fff;
     }
     .top img {
@@ -1540,6 +2156,44 @@ html:has(.dash dialog[open]) {
       gap: 24px;
       padding: 14px 18px calc(108px + env(safe-area-inset-bottom));
     }
+    /* A page inside another one has its way back at the top, where the logo was. */
+    .frame:has(main .trail) .top {
+      display: none;
+    }
+    .trail {
+      position: sticky;
+      top: 0;
+      z-index: 8;
+      margin: -14px -18px 0;
+      padding: calc(10px + env(safe-area-inset-top)) 18px 9px;
+      border-bottom: 1px solid #ececec;
+      background: #fff;
+    }
+    .trail ol {
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .trail li:first-child {
+      flex: none;
+    }
+    .trail a {
+      gap: 4px;
+      margin-left: -7px;
+      padding-right: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--k);
+    }
+    .trail svg {
+      display: block;
+    }
+    .trail li + li {
+      font-weight: 400;
+      color: var(--quiet);
+    }
+    .trail li + li::before {
+      display: none;
+    }
     main.alone,
     main.welcome {
       min-height: 100dvh;
@@ -1554,9 +2208,17 @@ html:has(.dash dialog[open]) {
       justify-content: space-around;
       gap: 0;
       max-width: none;
-      padding: 8px 8px calc(10px + env(safe-area-inset-bottom));
+      padding: 8px max(8px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
       border: 0;
       background: var(--k);
+    }
+    /* Safari can lift the bar for a moment as its address bar moves. This keeps the page from showing underneath. */
+    nav.bar::after {
+      content: "";
+      position: absolute;
+      inset: 100% 0 auto;
+      height: 100px;
+      background: inherit;
     }
     nav.bar > :is(a, button) {
       display: flex;
@@ -1661,6 +2323,75 @@ html:has(.dash dialog[open]) {
     .head > .row > * {
       flex: 1 1 auto;
     }
+    /* The list comes before the chart, because it's what people open the page for. */
+    .pair.figures {
+      display: contents;
+    }
+    .speed {
+      order: 1;
+    }
+    .find {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+    }
+    .find .search {
+      order: -1;
+      flex: none;
+      max-width: none;
+    }
+    .chips {
+      flex-wrap: nowrap;
+      margin: 0 -18px;
+      padding: 0 18px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .chips::-webkit-scrollbar {
+      display: none;
+    }
+    .docs a {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px 14px;
+      padding: 14px 0;
+    }
+    .docs .sum {
+      grid-area: 1 / 2;
+    }
+    .docs .when {
+      text-align: right;
+    }
+    /* Three buttons: the main one takes a row of its own, above the other two. */
+    .head > .row > :first-child:nth-last-child(3),
+    .head > .row > :nth-child(2):nth-last-child(2) {
+      flex: 1 1 0;
+      padding: 0 10px;
+    }
+    .head > .row > :last-child:nth-child(3) {
+      order: -1;
+      flex-basis: 100%;
+    }
+    .ask {
+      flex-direction: column;
+      align-items: stretch;
+      padding: 18px 16px;
+    }
+    .ask > :is(.button, .light) {
+      width: 100%;
+    }
+    .ask .row > * {
+      flex: 1;
+      padding: 0 10px;
+    }
+    .still {
+      padding: 20px 18px;
+    }
+    .still .big.amount {
+      font-size: min(40px, 100cqi / (var(--letters) * 0.62));
+    }
+    .pair.loose .stack {
+      gap: 14px;
+    }
     .hero {
       min-height: 330px;
       padding: 26px 22px;
@@ -1688,6 +2419,96 @@ html:has(.dash dialog[open]) {
     .card {
       padding: 20px 18px;
     }
+    .pair {
+      gap: 14px;
+    }
+    .pair + .pair,
+    .pair + .panel {
+      margin-top: -10px;
+    }
+    .panel {
+      padding: 18px 16px;
+    }
+    .owed {
+      min-height: 0;
+      padding: 20px 18px;
+      gap: 24px;
+    }
+    .owed > .object {
+      top: -14px;
+      right: -58px;
+      width: 180px;
+    }
+    .owed > .object.paper-picture {
+      top: 16px;
+      right: 12px;
+      height: 170px;
+    }
+    .panel .ages + dl {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+    .ages + dl > div {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .panel .ages + dl dd {
+      margin: 0;
+    }
+    .owed > .light {
+      width: 100%;
+    }
+    .range {
+      width: 162px;
+    }
+    .reading dl {
+      display: grid;
+      grid-template-columns: repeat(3, auto);
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .reading dd {
+      font-size: 17px;
+    }
+    .chart {
+      --tall: 168px;
+      gap: 4px;
+    }
+    .many .months {
+      gap: 1px;
+    }
+    .many .name span {
+      display: none;
+    }
+    /* The list comes up from the bottom, within reach of a thumb. */
+    .options {
+      inset: auto 0 0;
+      width: 100%;
+      max-width: none;
+      max-height: 70dvh;
+      padding: 18px 10px calc(14px + env(safe-area-inset-bottom));
+      border: 0;
+      border-radius: 20px 20px 0 0;
+    }
+    .options:popover-open {
+      animation: dash-up 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .options::backdrop {
+      background: #050505a6;
+      animation: dash-appear 0.2s;
+    }
+    .options > p {
+      display: block;
+      padding: 0 12px 10px;
+      font-weight: 600;
+    }
+    .options li {
+      min-height: 50px;
+      padding: 0 12px;
+    }
+
     .cards:not(.wide) {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -1759,7 +2580,7 @@ html:has(.dash dialog[open]) {
       padding: 12px 18px calc(20px + env(safe-area-inset-bottom));
     }
     .moment {
-      padding: 74px 22px 30px;
+      padding: 74px 22px calc(30px + env(safe-area-inset-bottom));
     }
     .moment .object {
       position: relative;
@@ -1785,6 +2606,9 @@ html:has(.dash dialog[open]) {
     }
   }
   @media (max-width: 360px) {
+    .head .light svg {
+      display: none;
+    }
     .card .list > li > .number {
       white-space: normal;
       text-align: right;

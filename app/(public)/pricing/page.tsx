@@ -1,3 +1,4 @@
+import { PricingAnswers, type Answer } from "@/components/pricing-answers";
 import { StructuredData } from "@/components/structured-data";
 import { TurningObject } from "@/components/turning-object";
 import { WaitlistButton } from "@/components/waitlist-dialog";
@@ -12,14 +13,15 @@ export const metadata = pageMetadata({
 });
 
 const priced = plans.every(({ price }) => price);
-const questions = [
+const questions: Answer[] = [
   {
     question: `What happens after the ${trialDays} days?`,
     answer: "You choose whether to pay. We’ll email you before the trial ends, and we never charge you without your say. If you stop, you can still open what you’ve sent.",
+    picture: "trial",
   },
-  { question: "Do my clients pay to use it?", answer: "No. They open your link, see what they owe and transfer to your bank." },
-  { question: "Does the money pass through Majemu?", answer: "No. It goes from your client’s bank to yours. Your bank’s own charges still apply." },
-  ...(priced ? [] : [{ question: "When will I see the prices?", answer: "We’ll email everyone on the waitlist as soon as they’re ready." }]),
+  { question: "Do my clients pay to use it?", answer: "No. They open your link, see what they owe and transfer to your bank.", picture: "clients" },
+  ...(priced ? [] : [{ question: "When will I see the prices?", answer: "We’ll email everyone on the waitlist as soon as they’re ready.", picture: "prices" } as const]),
+  { question: "Does the money pass through Majemu?", answer: "No. It goes from your client’s bank to yours. Your bank’s own charges still apply.", picture: "banks" },
 ];
 
 const Tick = () => (
@@ -62,15 +64,9 @@ export default function Page() {
           ))}
         </div>
       </section>
-      <section className="questions" data-tone="light" aria-label="Questions about pricing">
-        <dl>
-          {questions.map(({ question, answer }) => (
-            <div key={question}>
-              <dt>{question}</dt>
-              <dd>{answer}</dd>
-            </div>
-          ))}
-        </dl>
+      <section className="questions" data-tone="light">
+        <h2>Good to know first.</h2>
+        <PricingAnswers answers={questions} />
       </section>
     </>
   );

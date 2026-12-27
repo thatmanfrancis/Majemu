@@ -35,7 +35,7 @@ function invoiceStory(stage: HTMLElement) {
     const phone = isPhone(), height = pin.clientHeight;
     const flat = span(p, 0.04, 0.14), aside = phone ? 1 : span(p, 0.08, 0.17), join = span(p, 0.83, 0.92), open = span(p, 0.29, 0.39) * (1 - join);
     const face = span(p, 0.31, 0.4) * (1 - span(p, 0.84, 0.91));
-    const fit = phone ? Math.min((height * 0.55) / 690, (innerWidth - 40) / 440) : Math.min((height - 150) / 690, (innerWidth * 0.42) / 440, 1.15);
+    const fit = phone ? Math.min((height * (height > 700 ? 0.55 : 0.49)) / 690, (innerWidth - 40) / 440) : Math.min((height - 150) / 690, (innerWidth * 0.42) / 440, 1.15);
     const scale = fit * mix(phone ? 1.1 : 1.5, 1, flat);
     // At first the sheet leans back, with its top edge just below the button.
     const lean = (LEAN * Math.PI) / 180, half = 310 * scale;

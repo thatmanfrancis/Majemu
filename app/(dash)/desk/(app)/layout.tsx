@@ -1,11 +1,13 @@
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { Shell } from "@/components/dash/shell";
+import { allows, choicesCookie } from "@/lib/cookie-choices";
 import { openBusiness, sidebarCookie } from "@/lib/dash/session";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const { user, business, businesses } = await openBusiness();
-  const folded = (await cookies()).get(sidebarCookie)?.value === "folded";
+  const saved = await cookies();
+  const folded = allows(saved.get(choicesCookie)?.value, "settings") && saved.get(sidebarCookie)?.value === "folded";
   return (
     // A new key per business, so nothing from the last one stays on the screen.
     <Shell
