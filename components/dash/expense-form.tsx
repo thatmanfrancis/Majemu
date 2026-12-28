@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Day } from "@/components/dash/day";
 import { Amount, Area, Choice, Drawer, Problem, Text, useChange } from "@/components/dash/kit";
 import { requestJson } from "@/lib/client-api";
 import { readAmount, today, typedAmount } from "@/lib/dash/display";
@@ -90,10 +91,9 @@ export function ExpenseForm({
       <div className="stack" onChange={() => (requestKey.current = "")}>
         <Amount label="Amount" required placeholder="65,000" value={amount} onValue={setAmount} />
         <div className="fields">
-          <Text
+          <Day
             label="Date"
             name="incurredOn"
-            type="date"
             required
             defaultValue={expense ? new Date(expense.incurredOn).toISOString().slice(0, 10) : today()}
           />

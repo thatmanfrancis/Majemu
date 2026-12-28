@@ -2,11 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import { Icon } from "@/components/dash/icons";
-import { Alert, Choice, Confirm, Drawer, PageHead, Text, Toggle, useChange } from "@/components/dash/kit";
+import { Alert, Choice, Confirm, CopyLink, Drawer, PageHead, Text, Toggle, useChange } from "@/components/dash/kit";
 import { requestJson } from "@/lib/client-api";
 import { initials } from "@/lib/dash/display";
 
 type Person = { id: string; name: string | null; email: string | null };
+type Invite = { id: string; email: string; role: "ADMIN" | "STAFF"; canRecordExpenses: boolean };
 type Member = { role: "ADMIN" | "STAFF"; canRecordExpenses: boolean; user: Person };
 
 const nameOf = ({ name, email }: Person) => name ?? email ?? "Someone";
@@ -16,10 +17,23 @@ const roles = [
   { name: "Staff", text: "Can look at clients, items and invoices. Can’t change them or see your money." },
 ];
 
-export function Team({ endpoint, owner, members, canChange }: { endpoint: string; owner: Person; members: Member[]; canChange: boolean }) {
+export function Team({
+  endpoint,
+  owner,
+  members,
+  invites,
+  canChange,
+}: {
+  endpoint: string;
+  owner: Person;
+  members: Member[];
+  invites: Invite[];
+  canChange: boolean;
+}) {
   const { busy, problem, run, setProblem } = useChange();
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Person>();
+  const [taking, setTaking] = useState<Invite>();
   const [role, setRole] = useState<Member["role"]>("STAFF");
 
   const setMemberRole = ({ email }: Person, next: string) =>
@@ -33,9 +47,11 @@ export function Team({ endpoint, owner, members, canChange }: { endpoint: string
   const add = async (event: FormEvent<HTMLFormElement>) => {
     const data = new FormData(event.currentTarget);
     const added = await run(async () => {
-      const { member } = await requestJson<{ member: { userId: string } }>(endpoint, { method: "PUT", body: { email: data.get("email"), role } });
-      if (role === "STAFF" && data.has("expenses")) await allowExpenses(member.userId, true);
-      return "They’re on the team.";
+      const { invited } = await requestJson<{ invited?: boolean }>(endpoint, {
+        method: "PUT",
+        body: { email: data.get("email"), role, ...(role === "STAFF" && { canRecordExpenses: data.has("expenses") }) },
+      });
+      return invited ? "Invited. They join once they have an account." : "They’re on the team.";
     });
     if (added) setAdding(false);
   };
@@ -45,6 +61,14 @@ export function Team({ endpoint, owner, members, canChange }: { endpoint: string
       return `${nameOf(removing!)} is off the team.`;
     });
     if (removed) setRemoving(undefined);
+  };
+
+  const takeBack = async () => {
+    const done = await run(async () => {
+      await requestJson(`${endpoint}/invites/${taking!.id}`, { method: "DELETE" });
+      return "Invite cancelled.";
+    });
+    if (done) setTaking(undefined);
   };
 
   return (
@@ -57,7 +81,7 @@ export function Team({ endpoint, owner, members, canChange }: { endpoint: string
           </button>
         )}
       </PageHead>
-      {!adding && !removing && <Alert>{problem}</Alert>}
+      {!adding && !removing && !taking && <Alert>{problem}</Alert>}
       <div className="stack" style={{ gap: 14 }}>
         <article className="card">
           <div className="apart">
@@ -106,6 +130,28 @@ export function Team({ endpoint, owner, members, canChange }: { endpoint: string
             )}
           </article>
         ))}
+        {invites.map((invite) => (
+          <article className="card line" key={invite.id}>
+            <div className="apart fall">
+              <Who
+                person={{ id: invite.id, name: invite.email, email: `Invited as ${invite.role === "ADMIN" ? "an admin" : invite.canRecordExpenses ? "staff who can add expenses" : "staff"}` }}
+              />
+              {canChange ? (
+                <div className="row">
+                  <CopyLink path="/desk/begin" className="light">
+                    Copy sign-up link
+                  </CopyLink>
+                  <button type="button" className="link" onClick={() => (setProblem(""), setTaking(invite))}>
+                    Cancel invite
+                  </button>
+                </div>
+              ) : (
+                <span className="status">Invited</span>
+              )}
+            </div>
+            <small>Waiting for them to create an account with this email. They join by themselves after that.</small>
+          </article>
+        ))}
       </div>
       <div className="cards">
         {roles.map(({ name, text, dark }) => (
@@ -139,7 +185,7 @@ export function Team({ endpoint, owner, members, canChange }: { endpoint: string
             required
             maxLength={254}
             placeholder="ngozi@gmail.com"
-            hint="They need a Majemu account with a confirmed email first."
+            hint="No Majemu account yet? We’ll email them an invite."
           />
           <Choice
             label="Role"
@@ -156,6 +202,11 @@ export function Team({ endpoint, owner, members, canChange }: { endpoint: string
       {removing && (
         <Confirm title={`Remove ${nameOf(removing)}?`} yes="Remove" busy={busy} problem={problem} onYes={remove} onClose={() => setRemoving(undefined)}>
           They won’t be able to open this business any more. What they’ve done stays.
+        </Confirm>
+      )}
+      {taking && (
+        <Confirm title="Cancel this invite?" yes="Cancel invite" busy={busy} problem={problem} onYes={takeBack} onClose={() => setTaking(undefined)}>
+          {taking.email} won’t join when they create an account. You can invite them again.
         </Confirm>
       )}
     </>

@@ -6,3 +6,4 @@ generated/
 !.env.example
 next-env.d.ts
 *.tsbuildinfo
+marketing/

@@ -4,64 +4,74 @@ import { useId, useState, type ClipboardEvent, type InputHTMLAttributes, type Ke
 
 const enough = 12;
 
-type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; beside?: ReactNode; wrong?: boolean };
+type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "placeholder"> & {
+  label: string;
+  /** An example, shown in grey once the label has moved up. */
+  example?: string;
+  wrong?: boolean;
+  /** What follows the label when there is no room for the counter under the box. */
+  count?: string;
+  children?: ReactNode;
+};
 
-export function Field({ label, beside, wrong, ...input }: FieldProps) {
+/** A box whose label rests inside it like a placeholder, then floats up onto the top line once the box is in use. */
+export function Field({ label, example, wrong, count, children, ...input }: FieldProps) {
   const id = useId();
   return (
     <div className="field">
-      <div>
-        <label htmlFor={id}>{label}</label>
-        {beside}
-      </div>
-      <input id={id} required aria-invalid={wrong || undefined} {...input} />
+      {/* desk.css tells an empty box by its placeholder, so there must always be one. */}
+      <input id={id} required aria-invalid={wrong || undefined} placeholder={example ?? " "} {...input} />
+      <label htmlFor={id}>
+        {label}
+        {count && <span aria-hidden="true">, {count}</span>}
+      </label>
+      {children}
     </div>
   );
 }
 
 /** A password box with a Show button. `fresh` is for choosing a password, and counts up to the length it needs. */
-export function PasswordField({ label = "Password", beside, wrong, fresh }: { label?: string; beside?: ReactNode; wrong?: boolean; fresh?: boolean }) {
-  const id = useId();
+export function PasswordField({ label = "Password", wrong, fresh }: { label?: string; wrong?: boolean; fresh?: boolean }) {
+  const hint = useId();
   const [shown, setShown] = useState(false);
   const [length, setLength] = useState(0);
+  const count = length === 0 ? `${enough} characters or more` : length < enough ? `${enough - length} more to go` : "long enough";
   return (
-    <div className="field">
-      <div>
-        <label htmlFor={id}>{label}</label>
-        {beside}
-      </div>
-      <div className="secret">
-        <input
-          id={id}
-          name="password"
-          type={shown ? "text" : "password"}
-          placeholder={fresh ? "Pick a password" : "Your password"}
-          autoComplete={fresh ? "new-password" : "current-password"}
-          autoCapitalize="none"
-          spellCheck={false}
-          minLength={fresh ? enough : undefined}
-          required
-          aria-invalid={wrong || undefined}
-          aria-describedby={fresh ? `${id}-length` : undefined}
-          onChange={(event) => setLength(event.target.value.length)}
-        />
-        <button type="button" aria-label={shown ? "Hide password" : "Show password"} onClick={() => setShown(!shown)}>
+    <>
+      <Field
+        label={label}
+        count={fresh ? count : undefined}
+        name="password"
+        type={shown ? "text" : "password"}
+        autoComplete={fresh ? "new-password" : "current-password"}
+        autoCapitalize="none"
+        spellCheck={false}
+        minLength={fresh ? enough : undefined}
+        wrong={wrong}
+        aria-describedby={fresh ? hint : undefined}
+        onChange={(event) => setLength(event.target.value.length)}
+      >
+        {/* Pressing it must not take the cursor out of the box, which would close a phone's keyboard. */}
+        <button
+          type="button"
+          aria-label={shown ? "Hide password" : "Show password"}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setShown(!shown)}
+        >
           {shown ? "Hide" : "Show"}
         </button>
-      </div>
+      </Field>
       {fresh && (
-        <>
-          <div className="meter" aria-hidden="true">
+        <div className="meter">
+          <div aria-hidden="true">
             {Array.from({ length: enough }, (_, index) => (
               <i key={index} className={index < length ? "on" : undefined} />
             ))}
           </div>
-          <p id={`${id}-length`} className="hint">
-            {length === 0 ? `Use ${enough} characters or more.` : length < enough ? `${enough - length} more to go.` : "That’s long enough."}
-          </p>
-        </>
+          <p id={hint}>{count[0].toUpperCase() + count.slice(1)}</p>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -97,7 +107,7 @@ export function CodeField({ code, onChange, wrong }: { code: string[]; onChange:
 
   return (
     <fieldset>
-      <legend>Six-digit code</legend>
+      <legend className="unseen">Six-digit code</legend>
       <div className="code">
         {slots.map((index) => (
           <input
@@ -132,4 +142,13 @@ export function SubmitButton({ pending, children, busy }: { pending: boolean; ch
   );
 }
 
-export const Problem = ({ children }: { children: ReactNode }) => (children ? <p role="alert" className="problem">{children}</p> : null);
+export const Problem = ({ children }: { children: ReactNode }) =>
+  children ? (
+    <p role="alert" className="problem">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+        <circle cx="10" cy="10" r="9" />
+        <path d="M10 5.5v5.5M10 13.6v.6" />
+      </svg>
+      <span>{children}</span>
+    </p>
+  ) : null;

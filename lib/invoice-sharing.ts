@@ -1,9 +1,11 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
+import { today } from "@/lib/dash/display";
 import { invoiceDetails, serializeInvoice } from "@/lib/invoices";
 import { prisma } from "@/lib/prisma";
 import { plannedReminders } from "@/lib/reminder-schedule";
 import { workspaceAccess } from "@/lib/workspaces";
+import { bankTransferDetailsSchema } from "@/validations/bank-transfer";
 import { issuedInvoiceSchema, type IssuedInvoice } from "@/validations/issued-invoices";
 
 const sharedStatuses = ["SENT", "PART_PAID", "PAID"] as const;
@@ -156,6 +158,14 @@ export async function getSharedInvoice(token: string) {
       amountPaid: true,
       balance: true,
       message: true,
+      bankTransferDetails: true,
+      receiptChannels: true,
+      clientSnapshot: true,
+      events: { where: { type: "QUOTE_ACCEPTED" }, take: 1, select: { createdAt: true } },
+      paymentAccounts: {
+        where: { provider: "DIRECT_BANK", checkoutState: { in: ["REPORTED", "REVIEW"] } },
+        select: { expectedAmount: true },
+      },
       installments: { select: {
         position: true,
         releasedAt: true,
@@ -164,7 +174,7 @@ export async function getSharedInvoice(token: string) {
       payments: {
         where: { status: "SUCCESS" },
         orderBy: [{ paidAt: "asc" }, { id: "asc" }],
-        select: { amount: true, currency: true, method: true, paidAt: true, confirmedBy: true, receipt: { select: { id: true } } },
+        select: { amount: true, currency: true, method: true, paidAt: true, confirmedBy: true, receipt: { select: { id: true } }, refunds: { where: { status: "SUCCEEDED" }, select: { amount: true } } },
       },
       messageEdits: {
         orderBy: { revision: "asc" },
@@ -198,11 +208,58 @@ export async function getSharedInvoice(token: string) {
     balance: invoice.balance.toString(),
     message: invoice.message,
     messageHistory: invoice.messageEdits,
-    payments: invoice.payments.map(({ amount, receipt, ...payment }) => ({
-      ...payment, amount: amount.toString(),
+    acceptedAt: invoice.events[0]?.createdAt ?? null,
+    canTransfer: snapshot.data.currency === "NGN" && bankTransferDetailsSchema.safeParse(invoice.bankTransferDetails).success,
+    /** What the client says they sent and the business hasn't confirmed. */
+    reported: invoice.paymentAccounts.map(({ expectedAmount }) => expectedAmount.toString()),
+    emailsReceipts: invoice.receiptChannels.includes("EMAIL") && hasEmail(invoice.clientSnapshot),
+    payments: invoice.payments.map(({ amount, receipt, refunds, ...payment }) => ({
+      ...payment, amount: amount.toString(), refunded: refunds.reduce((sum, refund) => sum + refund.amount, 0n).toString(),
       receiptPath: receipt ? `/api/public/invoices/${token}/receipts/${receipt.id}` : null,
     })),
   };
+}
+
+const hasEmail = (contact: Prisma.JsonValue) =>
+  Boolean(contact && typeof contact === "object" && !Array.isArray(contact) && contact.email);
+
+/** Records that the client agreed to the price on a quote, and queues one email to the owner. */
+export async function acceptQuote(token: string) {
+  return prisma.$transaction(async (tx) => {
+    // Two taps at the same time wait for each other here, so only the first is recorded.
+    const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Invoice" WHERE "publicToken" = ${token}::uuid FOR UPDATE`;
+    const quote = locked && await tx.invoice.findFirst({
+      where: { id: locked.id, type: "QUOTE", status: "SENT", sentAt: { not: null } },
+      select: {
+        id: true, businessId: true, dueDate: true, issuedSnapshot: true,
+        business: { select: { owner: { select: { email: true } } } },
+        events: { where: { type: "QUOTE_ACCEPTED" }, take: 1, select: { createdAt: true } },
+      },
+    });
+    const snapshot = issuedInvoiceSchema.safeParse(quote?.issuedSnapshot);
+    if (!quote || !snapshot.success) return { status: 404, message: "Quote not found." } as const;
+    if (quote.events[0]) return { status: 200, acceptedAt: quote.events[0].createdAt } as const;
+
+    const acceptedAt = new Date();
+    if (quote.dueDate && quote.dueDate.toISOString().slice(0, 10) < today()) {
+      return { status: 409, message: `This price has ended. Ask ${snapshot.data.seller.name} for a new one.` } as const;
+    }
+    await tx.invoiceEvent.create({ data: { invoiceId: quote.id, type: "QUOTE_ACCEPTED", createdAt: acceptedAt } });
+    const ownerEmail = quote.business.owner.email;
+    if (ownerEmail) {
+      await tx.notification.create({ data: {
+        businessId: quote.businessId,
+        invoiceId: quote.id,
+        event: "quote_accepted",
+        nextAttemptAt: acceptedAt,
+        channel: "EMAIL",
+        recipient: ownerEmail,
+        deduplicationKey: `quote-accepted:${quote.id}`,
+        payload: { number: snapshot.data.number, client: snapshot.data.client.name, deskPath: `/desk/invoices/${quote.id}` },
+      } });
+    }
+    return { status: 201, acceptedAt } as const;
+  });
 }
 
 export async function recordInvoiceOpen(token: string) {
@@ -294,21 +351,24 @@ export async function cancelInvoice(workspaceId: string, invoiceId: string, user
       select: {
         status: true,
         recurringTemplate: { select: { id: true } },
+        payments: { where: { status: { not: "FAILED" } }, select: { status: true, amount: true, refunds: { where: { status: "SUCCEEDED" }, select: { amount: true } } } },
         _count: { select: {
-          payments: { where: { status: { not: "FAILED" } } },
           paymentAccounts: { where: { checkoutState: { in: ["REPORTED", "REVIEW"] } } },
         } },
       },
     });
     if (invoice.status === "VOID") return { status: 200 } as const;
     if (invoice.recurringTemplate) return { status: 409, message: "This draft is used for monthly invoices, so it can’t be removed." } as const;
-    if (invoice._count.payments || !["DRAFT", "SENT"].includes(invoice.status)) {
-      return { status: 409, message: "An invoice with a payment can’t be cancelled." } as const;
+    // Money that was all sent back no longer keeps an invoice open. The payments and refunds still count in Money.
+    const kept = invoice.payments.some(({ status, amount, refunds }) => status !== "SUCCESS" || refunds.reduce((sum, refund) => sum + refund.amount, 0n) < amount);
+    if (kept || !["DRAFT", "SENT", "PART_PAID"].includes(invoice.status)) {
+      return { status: 409, message: "An invoice with a payment can’t be cancelled. If you sent the money back, record the refund first." } as const;
     }
     if (invoice._count.paymentAccounts) return { status: 409, message: "Your client says they’ve sent money for this one. Check that transfer first." } as const;
 
     await tx.invoice.update({ where: { id: invoiceId }, data: { status: "VOID" } });
     await tx.reminder.updateMany({ where: { invoiceId, status: "PENDING" }, data: { status: "CANCELED" } });
+    await tx.notification.updateMany({ where: { invoiceId, event: "invoice_sent", status: "PENDING" }, data: { status: "CANCELED" } });
     return { status: 200 } as const;
   });
 }

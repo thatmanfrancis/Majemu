@@ -85,6 +85,7 @@ enum InvoiceEventType {
   CREATED
   SENT
   VIEWED
+  QUOTE_ACCEPTED
   TRANSFER_REPORTED
   PART_PAID
   PAID
@@ -146,6 +147,8 @@ model Business {
   defaultWhtPct          Decimal          @default(0) @db.Decimal(7, 4)
   paystackSubaccountCode String?          @unique
   members                BusinessMember[]
+  logos                  BusinessLogo[]
+  invites                TeamInvite[]
   clients                Client[]
   items                  Item[]
   invoices               Invoice[]
@@ -168,6 +171,33 @@ model BusinessMember {
 
   @@unique([businessId, userId])
   @@index([userId])
+}
+
+// Every upload stays, because an invoice that was shared keeps the logo it was shared with.
+model BusinessLogo {
+  id          String   @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  digest      String   @db.Char(64)
+  contentType String
+  bytes       Bytes
+  createdAt   DateTime @default(now())
+
+  @@unique([businessId, digest])
+}
+
+// Someone asked to join a team before they had an account. It becomes a membership once they confirm this email.
+model TeamInvite {
+  id                String     @id @default(cuid())
+  businessId        String
+  business          Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  email             String
+  role              MemberRole
+  canRecordExpenses Boolean    @default(false)
+  createdAt         DateTime   @default(now())
+
+  @@unique([businessId, email])
+  @@index([email])
 }
 
 model Client {

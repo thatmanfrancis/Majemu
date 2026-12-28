@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Day } from "@/components/dash/day";
 import { ExpenseForm } from "@/components/dash/expense-form";
-import { Alert, Area, BigAmount, Choice, Confirm, CopyLink, Drawer, Moment, PageHead, Problem, Status, Text, useAddress, useChange } from "@/components/dash/kit";
+import { ActBar, Alert, Area, BigAmount, Choice, Confirm, Drawer, Moment, PageHead, Problem, Status, Text, useChange } from "@/components/dash/kit";
 import { Icon } from "@/components/dash/icons";
 import { usePayments } from "@/components/dash/payments";
 import { Paper } from "@/components/dash/paper";
+import { RefundForm, refundable, type Payment } from "@/components/dash/refund";
+import { SendBox, SendWays } from "@/components/dash/send";
 import { requestJson } from "@/lib/client-api";
 import type { Document } from "@/lib/dash/data";
-import { count, methods, money, showDay, showMoment, showTime, today } from "@/lib/dash/display";
+import { count, dayAfter, methods, money, showDay, showMoment, showTime, today } from "@/lib/dash/display";
 
 type Seller = { name: string; address: string | null };
 
@@ -28,10 +31,10 @@ export function InvoicePage({
   shared: boolean;
 }) {
   const { details, client, parts, path } = invoice;
-  const address = useAddress(path);
   const router = useRouter();
   const { busy, problem, run, setProblem } = useChange();
-  const [open, setOpen] = useState<"reminder" | "message" | "cancel" | "expense">();
+  const [refunding, setRefunding] = useState<Payment>();
+  const [open, setOpen] = useState<"reminder" | "message" | "cancel" | "expense" | "send">();
   const endpoint = `${base}/invoices/${details.id}`;
   const payments = usePayments({ endpoint: `${endpoint}/payments`, invoice, canManage });
   const show = (amount: string | bigint) => money(amount, details.currency);
@@ -40,12 +43,20 @@ export function InvoicePage({
   const thing = quote ? "quote" : "invoice";
   const waiting = details.status === "SENT" || details.status === "PART_PAID";
   const live = waiting || details.status === "PAID";
+  const next = quote
+    ? invoice.made
+      ? { name: "See the invoice", href: `/desk/invoices/${invoice.made.id}` }
+      : invoice.state === "ENDED"
+        ? { name: "Quote again", href: `/desk/invoices/new?type=quote&from=${details.id}` }
+        : { name: "Turn into an invoice", href: `/desk/invoices/new?from=${details.id}` }
+    : undefined;
   const home = `/desk/invoices/${details.id}`;
   const close = () => setOpen(undefined);
   const start = (which: typeof open) => {
     setProblem("");
     setOpen(which);
   };
+  const sending = { invoice, endpoint, canManage, seller: seller.name };
   const nextReminders = invoice.reminders.filter(({ status }) => status === "PENDING");
 
   const release = (id: string) =>
@@ -73,6 +84,17 @@ export function InvoicePage({
       ? "Cancelled. The link no longer works."
       : details.status === "DRAFT"
         ? "Not sent yet."
+        : quote && invoice.state !== "SENT"
+          ? [
+              invoice.acceptedAt && `${client.name} said yes on ${showMoment(invoice.acceptedAt, true)}.`,
+              invoice.made
+                ? `You made invoice ${invoice.made.number} from it.`
+                : invoice.state === "ENDED"
+                  ? `This price ended on ${showDay(details.dueDate!, true)}, without an answer.`
+                  : "Turn it into an invoice to get paid.",
+            ]
+              .filter(Boolean)
+              .join(" ")
         : quote
           ? details.dueDate
             ? `Good until ${showDay(details.dueDate, true)}.`
@@ -88,28 +110,31 @@ export function InvoicePage({
     <>
       <PageHead
         title={client.name}
-        mark={<Status status={details.status} late={invoice.late > 0} />}
+        mark={<Status status={invoice.state} late={invoice.late > 0} />}
         here={details.number}
         lead={`${details.number}, ${invoice.sentAt ? `sent ${showMoment(invoice.sentAt, true)}` : "not sent yet"}${invoice.monthly ? ", monthly" : ""}`}
         back={quote ? { name: "Quotes", href: "/desk/quotes" } : { name: "Invoices", href: "/desk/invoices" }}
       >
         {live && (
           <>
-            <CopyLink path={path} className="light" />
+            <button type="button" className="light" onClick={() => start("send")}>
+              <Icon name="send" />
+              Send
+            </button>
             <a className="light" href={path} target="_blank" rel="noreferrer">
               <Icon name="open" />
               Open {thing}
             </a>
           </>
         )}
-        {canManage && quote && live && (
-          <Link className="button" href={`/desk/invoices/new?from=${details.id}`}>
-            Turn into an invoice
+        {canManage && next && live && (
+          <Link className="button moved" href={next.href}>
+            {next.name}
           </Link>
         )}
         {canManage && !quote && waiting && (
           // One black button at a time: a transfer waiting for an answer comes first.
-          <button type="button" className={payments.asking ? "light" : "button"} onClick={payments.record}>
+          <button type="button" className={payments.asking ? "light" : "button moved"} onClick={payments.record}>
             Record a payment
           </button>
         )}
@@ -154,7 +179,7 @@ export function InvoicePage({
             <section className="panel">
               <h2>Payments</h2>
               {invoice.payments.length ? (
-                <ul className="rows full">
+                <ul className="rows full paid">
                   {invoice.payments.map((payment) => (
                     <li key={payment.id}>
                       <span>
@@ -162,8 +187,13 @@ export function InvoicePage({
                         <small>
                           {payment.paidAt ? showMoment(payment.paidAt, true) : payment.status === "PENDING" ? "Not confirmed yet" : "Didn’t go through"}
                           {payment.confirmedBy === "BANK_FEED" && ", found in your bank"}
-                          {payment.refunded !== "0" && `, ${show(payment.refunded)} refunded`}
                         </small>
+                        {payment.refunds.map(({ id, amount, completedAt, reason }) => (
+                          <small className="strong" key={id}>
+                            {show(amount)} sent back{completedAt && ` on ${showMoment(completedAt, true)}`}
+                            {reason && `. ${reason}`}
+                          </small>
+                        ))}
                       </span>
                       <span className="end">
                         <span className="number">{show(payment.amount)}</span>
@@ -171,6 +201,11 @@ export function InvoicePage({
                           <a className="link" href={payment.receiptPath} target="_blank" rel="noreferrer">
                             Receipt
                           </a>
+                        )}
+                        {canManage && refundable(payment) > 0n && (
+                          <button type="button" className="link" onClick={() => setRefunding(payment)}>
+                            Refund
+                          </button>
                         )}
                       </span>
                     </li>
@@ -272,7 +307,12 @@ export function InvoicePage({
                     Make a copy
                   </Link>
                 )}
-                {details.status === "SENT" && (
+                {invoice.state === "ENDED" && (
+                  <Link className="link" href={`/desk/invoices/new?from=${details.id}`}>
+                    Turn into an invoice
+                  </Link>
+                )}
+                {(details.status === "SENT" || (details.status === "PART_PAID" && invoice.payments.every((payment) => refundable(payment) === 0n))) && (
                   <button type="button" className="link" onClick={() => start("cancel")}>
                     Cancel {thing}
                   </button>
@@ -300,22 +340,37 @@ export function InvoicePage({
           )}
           <section className="panel">
             <h2>What happened</h2>
+            {invoice.mails.length > 0 && (
+              <ul className="rows full">
+                {invoice.mails.map(({ id, recipient, status, at }) => (
+                  <li key={id}>
+                    <span>
+                      <b>{{ SENT: "Emailed", PENDING: "Email on its way", FAILED: "Email didn’t go", CANCELED: "Email stopped" }[status]}</b>
+                      <small>
+                        {recipient}, {showTime(at, true)}
+                      </small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <ol className="time joined">
               {invoice.events.map(({ id, type, createdAt, amount }) => {
                 const paid = amount ? `${show(amount)} paid` : "Paid";
                 const title = {
                   CREATED: "Draft created",
                   SENT: "Shared",
+                  QUOTE_ACCEPTED: `${client.name} said yes to your price`,
                   VIEWED: `First opened by ${client.name}`,
                   TRANSFER_REPORTED: `${client.name} said they sent ${amount ? show(amount) : "a transfer"}`,
                   PART_PAID: paid,
                   PAID: `${paid}, in full`,
                   REMINDER: "Reminder sent by email",
                   INSTALLMENT_RELEASED: "Part released",
-                  REFUNDED: "Refunded",
+                  REFUNDED: amount ? `You sent ${show(amount)} back` : "Refunded",
                 }[type];
                 return (
-                  <li key={id} className={["VIEWED", "TRANSFER_REPORTED", "PAID", "PART_PAID"].includes(type) ? "strong" : undefined}>
+                  <li key={id} className={["VIEWED", "QUOTE_ACCEPTED", "TRANSFER_REPORTED", "PAID", "PART_PAID"].includes(type) ? "strong" : undefined}>
                     <span>
                       <b>{title}</b>
                       <small>{showTime(createdAt, true)}</small>
@@ -328,7 +383,24 @@ export function InvoicePage({
         </div>
       </div>
 
+      {canManage && next && live && (
+        <ActBar>
+          <Link className="button" href={next.href}>
+            {next.name}
+          </Link>
+        </ActBar>
+      )}
+      {canManage && waiting && !quote && (payments.actions || !payments.asking) && (
+        <ActBar>
+          {payments.actions || (
+            <button type="button" className="button" onClick={payments.record}>
+              Record a payment
+            </button>
+          )}
+        </ActBar>
+      )}
       {payments.dialogs}
+      {refunding && <RefundForm invoice={invoice} payment={refunding} endpoint={endpoint} onClose={() => setRefunding(undefined)} />}
       {open === "reminder" && <ReminderForm invoice={invoice} endpoint={endpoint} onClose={close} />}
       {open === "message" && <MessageForm invoice={invoice} endpoint={endpoint} onClose={close} />}
       {open === "expense" && (
@@ -339,24 +411,19 @@ export function InvoicePage({
           The link stops working and no more reminders go out. {client.name} won’t be told, and you can’t undo it.
         </Confirm>
       )}
+      {open === "send" && <SendBox {...sending} onClose={close} />}
       {shared && live && (
-        <Moment picture="mail" small={`${details.number} for ${client.name}`} title="Ready. Send the link." onClose={() => router.replace(home)}>
-          <Text label="Link" hidden readOnly value={address} onFocus={(event) => event.target.select()} />
-          <div className="row">
-            <CopyLink path={path} className="light" />
-            <a className="button" href={path} target="_blank" rel="noreferrer">
-              Open it
-            </a>
-            <Link className="button" href={home} replace>
-              Go to {thing}
-            </Link>
-          </div>
+        <Moment picture="mail" small={`${details.number} for ${client.name}`} title="Ready. Send it." onClose={() => router.replace(home)}>
+          <SendWays {...sending} />
           <p>
             Your client doesn’t need an account.{" "}
             {nextReminders.length === 1
               ? `We’ll remind them on ${showMoment(nextReminders[0].scheduledAt, true)}.`
               : nextReminders.length > 1 && `We’ll remind them ${nextReminders.length} times, starting ${showMoment(nextReminders[0].scheduledAt, true)}.`}
           </p>
+          <Link className="link" href={home} replace>
+            Go to the {thing}
+          </Link>
         </Moment>
       )}
     </>
@@ -386,12 +453,16 @@ function PartsBar({ invoice: { details, parts } }: { invoice: Document }) {
   );
 }
 
+/** When a client is likely to be awake. */
+const hours = Array.from({ length: 15 }, (_, index) => index + 7);
+
 function ReminderForm({ invoice, endpoint, onClose }: { invoice: Document; endpoint: string; onClose: () => void }) {
   const { busy, problem, run } = useChange();
   const parts = invoice.parts.filter(({ left }) => left !== "0");
   const [part, setPart] = useState(parts.find(({ held }) => !held)?.id ?? "");
-  const [date, setDate] = useState(today);
-  const [time, setTime] = useState("");
+  // Nine in the morning may have passed already.
+  const [date, setDate] = useState(() => dayAfter(today()));
+  const [time, setTime] = useState("09:00");
   const show = (amount: string) => money(amount, invoice.details.currency);
 
   const save = async () => {
@@ -431,8 +502,14 @@ function ReminderForm({ invoice, endpoint, onClose }: { invoice: Document; endpo
         </Choice>
       )}
       <div className="fields">
-        <Text label="Day" type="date" required min={today()} value={date} onChange={(event) => setDate(event.target.value)} />
-        <Text label="Time" type="time" required value={time} onChange={(event) => setTime(event.target.value)} />
+        <Day label="Day" required min={today()} value={date} onChange={(event) => setDate(event.target.value)} />
+        <Choice label="Time" value={time} onChange={(event) => setTime(event.target.value)}>
+          {hours.map((hour) => (
+            <option key={hour} value={`${String(hour).padStart(2, "0")}:00`}>
+              {hour % 12 || 12} {hour < 12 ? "AM" : "PM"}
+            </option>
+          ))}
+        </Choice>
       </div>
       <p className="soft">We’ll email {invoice.email}. If they pay before then, it won’t go out.</p>
     </Drawer>

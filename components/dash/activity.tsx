@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { Token } from "@/components/dash/icons";
 import { Alert, Choice } from "@/components/dash/kit";
 import { explain, requestJson } from "@/lib/client-api";
 import { money, showDay, showMonth } from "@/lib/dash/display";
@@ -60,7 +61,7 @@ export function Activity({ endpoint, first, month }: { endpoint: string; first: 
   }
 
   return (
-    <section className="stack">
+    <section className="stack activity">
       <div className="apart fall">
         <h2>In and out</h2>
         <Choice label="Show" hidden value={kind} disabled={busy} onChange={(event) => load(event.target.value)}>
@@ -72,44 +73,28 @@ export function Activity({ endpoint, first, month }: { endpoint: string; first: 
       </div>
       <Alert>{problem}</Alert>
       {page.activity.length ? (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col" style={{ width: "44%" }}>
-                What
-              </th>
-              <th scope="col" style={{ width: "18%" }}>
-                Kind
-              </th>
-              <th scope="col" style={{ width: "16%" }}>
-                Date
-              </th>
-              <th scope="col" className="end" style={{ width: "22%" }}>
-                Amount
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {page.activity.map((entry) => (
-              <tr key={`${entry.type}-${entry.id}`}>
-                <th scope="row">
-                  <Link href={entry.type === "EXPENSE" ? `/desk/expenses?open=${entry.id}` : `/desk/invoices/${entry.invoiceId}`}>
-                    <b>{entry.vendor ?? entry.clientName}</b>
-                    <small>{entry.category ?? entry.invoiceNumber}</small>
-                  </Link>
-                </th>
-                <td className="skip">{kinds[entry.type]}</td>
-                <td>
-                  <small>{showDay(entry.date)}</small>
-                </td>
-                <td className="end">
-                  {entry.type === "PAYMENT" ? "+" : "−"}
-                  {money(entry.amount, entry.currency)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="docs moves">
+          {page.activity.map((entry) => (
+            <li key={`${entry.type}-${entry.id}`}>
+              <Link href={entry.type === "EXPENSE" ? `/desk/expenses?open=${entry.id}` : `/desk/invoices/${entry.invoiceId}`}>
+                <Token name={entry.type === "EXPENSE" ? "expense" : "money"} dark={entry.type === "PAYMENT"} />
+                <span className="who">
+                  <b title={entry.vendor ?? entry.clientName ?? undefined}>{entry.vendor ?? entry.clientName}</b>
+                  <small className="brief both">{entry.category ?? entry.invoiceNumber}</small>
+                </span>
+                <span className="when">{kinds[entry.type]}</span>
+                <small className="when">{showDay(entry.date)}</small>
+                <span className="sum">
+                  <span className={entry.type === "PAYMENT" ? "number" : "number soft"}>
+                    {entry.type === "PAYMENT" ? "+" : "−"}
+                    {money(entry.amount, entry.currency)}
+                  </span>
+                  <small className="brief">{showDay(entry.date)}</small>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       ) : (
         <p className="soft">Nothing here for {month}.</p>
       )}

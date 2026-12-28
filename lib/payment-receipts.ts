@@ -11,6 +11,7 @@ const receiptFields = {
   invoiceSnapshot: true,
   payment: { select: {
     amount: true, currency: true, method: true, paidAt: true, confirmedBy: true,
+    refunds: { where: { status: "SUCCEEDED" }, orderBy: { completedAt: "asc" }, select: { amount: true, completedAt: true } },
     allocations: { orderBy: { installment: { position: "asc" } }, select: {
       amount: true, installment: { select: { title: true, position: true } },
     } },
@@ -27,10 +28,11 @@ function serializeReceipt(receipt: Receipt) {
     issuedAt: receipt.issuedAt,
     balanceAfter: receipt.balanceAfter.toString(),
     terms: receipt.termsSnapshot,
-    invoice: { number: snapshot.data.number, seller: snapshot.data.seller, client: snapshot.data.client },
+    invoice: { number: snapshot.data.number, seller: snapshot.data.seller, client: snapshot.data.client, style: snapshot.data.style },
     payment: {
       ...receipt.payment,
       amount: receipt.payment.amount.toString(),
+      refunds: receipt.payment.refunds.map(({ amount, completedAt }) => ({ amount: amount.toString(), completedAt })),
       allocations: receipt.payment.allocations.map(({ amount, installment }) => ({
         ...installment, amount: amount.toString(),
       })),

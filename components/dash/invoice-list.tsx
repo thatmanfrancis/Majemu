@@ -6,7 +6,7 @@ import { Ages, Bar } from "@/components/dash/ages";
 import { Icon } from "@/components/dash/icons";
 import { BigAmount, PageHead, Picture, Status, Text } from "@/components/dash/kit";
 import type { DocumentRow, getInvoiceFigures } from "@/lib/dash/data";
-import { count, money, nearMonth, showDay, showMoment } from "@/lib/dash/display";
+import { count, initials, money, nearMonth, showDay, showMoment } from "@/lib/dash/display";
 
 const kinds = {
   all: { name: "All", has: ({ status }: DocumentRow) => status !== "VOID" },
@@ -181,12 +181,27 @@ function Row({ row }: { row: DocumentRow }) {
     PAID: row.paidAt ? `Paid ${showMoment(row.paidAt)}` : "",
     VOID: "",
   }[row.status];
+  // The two short lines that a phone shows in place of the number, the label and the date.
+  const state = row.transfers
+    ? "Transfer to check"
+    : row.late
+      ? "Late"
+      : { DRAFT: "Draft", SENT: row.opened ? "Opened" : "Sent", PART_PAID: "Part paid", PAID: "Paid", VOID: "Cancelled" }[row.status];
+  const side = row.late
+    ? `${count(row.late, "day")} late`
+    : partPaid
+      ? `${money(row.balance, row.currency)} left`
+      : { DRAFT: "Not sent", SENT: row.due ? `Due ${showDay(row.due)}` : "No due date", PAID: row.paidAt ? showMoment(row.paidAt) : "", VOID: "" }[row.status];
   return (
     <li>
       <Link href={`/desk/invoices/${row.id}`}>
-        <span>
+        <span className={urgent ? "token dark" : "token"} aria-hidden="true">
+          {initials(row.client)}
+        </span>
+        <span className="who">
           <b title={row.client}>{row.client}</b>
           <small>{row.number}</small>
+          <small className="brief">{state}</small>
         </span>
         <Status status={row.status} late={row.late > 0} />
         <small className={urgent ? "when strong" : "when"}>
@@ -196,6 +211,7 @@ function Row({ row }: { row: DocumentRow }) {
         </small>
         <span className="sum">
           <span className="number">{money(row.total, row.currency)}</span>
+          <small className={row.late ? "brief strong" : "brief"}>{side}</small>
           {partPaid ? <small>{money(row.balance, row.currency)} left</small> : row.status === "SENT" && row.opened && <small>Opened</small>}
           {partPaid && (
             <span className="meter" aria-hidden="true">

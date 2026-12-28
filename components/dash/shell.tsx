@@ -3,27 +3,28 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type ReactNode, type SyntheticEvent } from "react";
-import { Icon, type IconName } from "@/components/dash/icons";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition, ViewTransition, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
+import { Glyph, Icon, type GlyphName } from "@/components/dash/icons";
+import { moveBetween, placesFor, settings, type Place } from "@/components/dash/places";
 import { Toasts } from "@/components/dash/toast";
 import { InstallButton } from "@/components/install";
 import { allows, savedAnswers } from "@/lib/cookie-choices";
 import { chooseBusiness, leave } from "@/lib/dash/actions";
 import { initials } from "@/lib/dash/display";
 
-type Place = { name: string; short?: string; href: string; icon: IconName };
 type Business = { id: string; name: string; workspaceType: string | null; role: "OWNER" | "ADMIN" | "STAFF" };
 
-const home: Place = { name: "Home", href: "/desk", icon: "home" };
-const invoices: Place = { name: "Invoices", href: "/desk/invoices", icon: "invoice" };
-const quotes: Place = { name: "Quotes", href: "/desk/quotes", icon: "quote" };
-const monthly: Place = { name: "Monthly invoices", short: "Monthly", href: "/desk/monthly", icon: "repeat" };
-const money: Place = { name: "Money", href: "/desk/money", icon: "money" };
-const expenses: Place = { name: "Expenses", href: "/desk/expenses", icon: "expense" };
-const clients: Place = { name: "Clients", href: "/desk/clients", icon: "person" };
-const items: Place = { name: "Items", href: "/desk/items", icon: "item" };
-const settings: Place = { name: "Settings", href: "/desk/settings", icon: "settings" };
 const newInvoice = "/desk/invoices/new";
+const makes: { name: string; href: string; icon: GlyphName }[] = [
+  { name: "Invoice", href: newInvoice, icon: "invoice" },
+  { name: "Quote", href: `${newInvoice}?type=quote`, icon: "quote" },
+  { name: "Expense", href: "/desk/expenses?add=1", icon: "expense" },
+  { name: "Client", href: "/desk/clients?add=1", icon: "person" },
+];
+
+// The heights in dash.css, which the highlight in the sidebar moves by.
+const linkHeight = 44;
+const labelHeight = 40;
 
 const roles = { OWNER: "Owner", ADMIN: "Admin", STAFF: "Staff" };
 const cookieYear = 365 * 24 * 60 * 60;
@@ -34,6 +35,7 @@ export function Shell({
   businesses,
   business,
   addsExpenses,
+  needs,
   folded: startsFolded,
   cookieName,
   children,
@@ -42,25 +44,58 @@ export function Shell({
   businesses: Business[];
   business: Business;
   addsExpenses: boolean;
+  /** How many things are waiting for this person on Home. */
+  needs: number;
   folded: boolean;
   cookieName: string;
   children: ReactNode;
 }) {
   const path = usePathname();
   const [folded, setFolded] = useState(startsFolded);
+  const [making, setMaking] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const [tip, setTip] = useState<{ text: string; top: number }>();
   const staff = business.role === "STAFF";
-  const expensesFor = addsExpenses ? [expenses] : [];
-  const groups = staff
-    ? [
-        [invoices, quotes],
-        [...expensesFor, clients, items],
-      ]
-    : [[home, invoices, quotes, monthly], [money, expenses], [clients, items], [settings]];
-  const bar = staff ? [invoices, clients, ...(addsExpenses ? expensesFor : [items])] : [home, invoices, money];
-  const rest = groups.flat().filter((place) => !bar.includes(place));
+  const { groups, tabs, rest } = placesFor({ staff, addsExpenses });
+  const start = staff ? "/desk/invoices" : "/desk";
   const isHere = ({ href }: Place) => (href === "/desk" ? path === href : path === href || path.startsWith(`${href}/`));
+
+  const inside = [...groups.flatMap(({ places }) => places), settings];
+  const here = inside.find(isHere);
+  const tab = tabs.findIndex(isHere);
+  // The + sits in the middle, so the tabs after it are one place further along.
+  const middle = staff ? -1 : 2;
+  const slot = (index: number) => (middle >= 0 && index >= middle ? index + 1 : index);
+  const slots = tabs.length + (staff ? 1 : 2);
+  const at = slot(tab < 0 || sheet ? tabs.length : tab);
+
+  let height = 0;
+  const heights = new Map<string, number>();
+  for (const { name, places } of groups) {
+    if (name) height += labelHeight;
+    for (const { href } of places) {
+      heights.set(href, height);
+      height += linkHeight;
+    }
+  }
+  const lit = here && heights.get(here.href);
+
+  // Tells dash.css which way the pages slide. It runs before the browser starts to move them.
+  const last = useRef(path);
+  useLayoutEffect(() => {
+    if (last.current === path) return;
+    const order = [...tabs, ...rest].map(({ href }) => href);
+    document.documentElement.dataset.move = moveBetween(last.current, path, order);
+    last.current = path;
+  });
+
+  useEffect(() => {
+    const look = () => setScrolled(scrollY > 40);
+    look();
+    addEventListener("scroll", look, { passive: true });
+    return () => removeEventListener("scroll", look);
+  }, [path]);
 
   const fold = (next: boolean) => {
     setFolded(next);
@@ -93,11 +128,12 @@ export function Shell({
 
   return (
     <div className="frame" data-folded={folded || undefined}>
-      <header className="top">
-        <Link href={staff ? invoices.href : home.href}>
-          <Image src="/majemu_black.png" alt="Majemu" width={104} height={33} priority />
-        </Link>
+      <header className="top" data-scrolled={scrolled || undefined} inert={making}>
         <Switcher user={user} businesses={businesses} business={business} />
+        <span aria-hidden="true">{here?.name ?? "Your account"}</span>
+        <Link className="initials" href="/desk/account" aria-label="Your account">
+          {initials(user.name)}
+        </Link>
       </header>
 
       <aside
@@ -111,7 +147,7 @@ export function Shell({
       >
         <div>
           <div className="brand">
-            <Link href={staff ? invoices.href : home.href} aria-label="Majemu">
+            <Link href={start} aria-label="Majemu">
               <Image className="logo" src="/majemu_white.png" alt="" width={112} height={36} priority />
               <Image className="mark" src="/majemu_mark.png" alt="" width={31} height={38} />
             </Link>
@@ -136,18 +172,26 @@ export function Shell({
             </Link>
           )}
           <nav aria-label="Main">
-            {groups.map((group, index) => (
-              <ul key={index}>
-                {group.map((place) => (
-                  <li key={place.href}>
-                    <Link href={place.href} aria-current={isHere(place) ? "page" : undefined} data-tip={place.name}>
-                      <Icon name={place.icon} />
-                      <span>{place.name}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ))}
+            <div>
+              <span className="lit" style={{ translate: `0 ${lit ?? 0}px`, opacity: lit === undefined ? 0 : 1 }} aria-hidden="true" />
+              {groups.map(({ name, places }) => (
+                <div key={name}>
+                  {name && (
+                    <p>
+                      <span>{name}</span>
+                    </p>
+                  )}
+                  <ul aria-label={name || undefined}>
+                    {places.map((place) => (
+                      <li key={place.href}>
+                        <SideLink place={place} here={isHere(place)} badge={place.href === "/desk" ? needs : 0} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            {!staff && <SideLink place={settings} here={isHere(settings)} />}
           </nav>
           <InstallButton className="get" tip="Install Majemu" onlyWhenReady>
             <Icon name="install" />
@@ -168,55 +212,79 @@ export function Shell({
         )}
       </aside>
 
-      <main>{children}</main>
+      {/* A new key per page, so that the old one can move out while the next one moves in. */}
+      <ViewTransition key={path} enter="page-new" exit="page-old" default="none">
+        <main inert={making}>{children}</main>
+      </ViewTransition>
 
-      <nav className="bar" aria-label="Main, at the bottom">
-        {bar.slice(0, 2).map((place) => (
-          <BarLink key={place.href} place={place} here={isHere(place) && !sheet} />
+      {!staff && <MakeSheet open={making} onClose={() => setMaking(false)} />}
+      <nav className="bar" aria-label="Main, at the bottom" style={{ "--slots": slots, "--at": at } as CSSProperties}>
+        <span className="lit" aria-hidden="true" />
+        {tabs.map((place, index) => (
+          <TabLink
+            key={place.href}
+            place={place}
+            here={index === tab && !sheet}
+            slot={slot(index)}
+            badge={place.href === "/desk" ? needs : 0}
+            onClick={() => setMaking(false)}
+          />
         ))}
         {!staff && (
-          <Link className="add" href={newInvoice} aria-label="New invoice">
-            <Icon name="plus" size={24} />
-          </Link>
+          <button
+            type="button"
+            className="add"
+            style={{ gridColumn: middle + 1 }}
+            aria-expanded={making}
+            aria-controls="make"
+            aria-label={making ? "Close" : "Make something new"}
+            onClick={() => setMaking(!making)}
+          >
+            <Icon name="plus" size={26} />
+          </button>
         )}
-        {bar.slice(2).map((place) => (
-          <BarLink key={place.href} place={place} here={isHere(place) && !sheet} />
-        ))}
         <button
           type="button"
+          className="rest"
+          style={{ gridColumn: slot(tabs.length) + 1 }}
           aria-haspopup="dialog"
           aria-expanded={sheet}
-          data-here={sheet || rest.some(isHere) || path === "/desk/account" || undefined}
-          onClick={() => setSheet(true)}
+          data-here={tab < 0 || sheet || undefined}
+          onClick={() => {
+            setMaking(false);
+            setSheet(true);
+          }}
         >
-          <Icon name="more" size={23} />
+          <Glyph name="more" size={24} />
           More
         </button>
       </nav>
-
       {sheet && (
         <MoreSheet onClose={() => setSheet(false)}>
-          <ul className="places">
+          <ul>
             {rest.map((place) => (
               <li key={place.href}>
                 <Link href={place.href} aria-current={isHere(place) ? "page" : undefined}>
-                  <Icon name={place.icon} size={24} />
+                  <Glyph name={place.icon} size={26} />
                   {place.short ?? place.name}
                 </Link>
               </li>
             ))}
           </ul>
-          <Link className="me" href="/desk/account">
+          <Link className="me" href="/desk/account" aria-current={path === "/desk/account" ? "page" : undefined}>
             <span className="initials">{initials(user.name)}</span>
             <span>
               <b>{user.name}</b>
               <small>{user.email}</small>
             </span>
+            <Icon name="next" size={18} />
           </Link>
-          <InstallButton className="quiet">Install Majemu</InstallButton>
-          <form action={leave}>
-            <button className="quiet">Sign out</button>
-          </form>
+          <div className="ends">
+            <InstallButton className="light">Install Majemu</InstallButton>
+            <form action={leave}>
+              <button className="light">Sign out</button>
+            </form>
+          </div>
         </MoreSheet>
       )}
       <Toasts />
@@ -224,43 +292,147 @@ export function Shell({
   );
 }
 
-function BarLink({ place, here }: { place: Place; here: boolean }) {
+const Badge = ({ size }: { size: number }) =>
+  size > 0 && (
+    <em>
+      {size > 99 ? "99+" : size}
+      <span className="unseen"> waiting for you</span>
+    </em>
+  );
+
+function SideLink({ place: { name, href, icon }, here, badge = 0 }: { place: Place; here: boolean; badge?: number }) {
   return (
-    <Link href={place.href} aria-current={here ? "page" : undefined}>
-      <Icon name={place.icon} size={23} />
-      {place.short ?? place.name}
+    <Link href={href} aria-current={here ? "page" : undefined} data-tip={name}>
+      <Glyph name={icon} />
+      <span>{name}</span>
+      <Badge size={badge} />
     </Link>
   );
 }
 
-/** Slides up from the bottom of a phone. A tap outside, Escape or a swipe down closes it. */
+function TabLink({ place: { name, short, href, icon }, here, slot, badge = 0, onClick }: { place: Place; here: boolean; slot: number; badge?: number; onClick: () => void }) {
+  return (
+    <Link href={href} style={{ gridColumn: slot + 1 }} aria-current={here ? "page" : undefined} onClick={onClick}>
+      <Glyph name={icon} size={24} />
+      {short ?? name}
+      <Badge size={badge} />
+    </Link>
+  );
+}
+
+/** What the + opens on a phone. A tap outside, the + again or Escape closes it. */
+function MakeSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    box.current?.querySelector("a")?.focus({ preventScroll: true });
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      onClose();
+      before?.focus();
+    };
+    // On a wider screen the sheet isn't there, so it can't be left open behind the page.
+    const wide = matchMedia("(min-width: 761px)");
+    addEventListener("keydown", key);
+    wide.addEventListener("change", onClose);
+    return () => {
+      removeEventListener("keydown", key);
+      wide.removeEventListener("change", onClose);
+    };
+  }, [open]);
+  return (
+    <>
+      <div className="dim" data-open={open || undefined} onClick={onClose} />
+      <section ref={box} id="make" className="make" data-open={open || undefined} inert={!open} aria-label="Make something new">
+        <h2>What do you want to make?</h2>
+        <ul>
+          {makes.map(({ name, href, icon }, index) => (
+            <li key={href} style={{ "--turn": index } as CSSProperties}>
+              <Link href={href} onClick={onClose}>
+                <Glyph name={icon} size={28} />
+                {name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+/** Slides up from the bottom of a phone. A tap outside, Escape, a swipe down or picking a place closes it. */
 function MoreSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const start = useRef<number | null>(null);
-  const [pull, setPull] = useState(0);
+  const [closing, setClosing] = useState(false);
+  const close = () => setClosing(true);
+
   useEffect(() => {
-    const sheet = dialog.current;
-    sheet?.showModal();
-    return () => sheet?.close();
+    const sheet = dialog.current!;
+    const box = sheet.firstElementChild!;
+    sheet.showModal();
+
+    let from: { y: number; time: number } | undefined;
+    let pull = 0;
+    const start = ({ touches, target }: TouchEvent) => {
+      // The install steps open inside this one, and a second finger isn't a swipe.
+      const mine = touches.length === 1 && (target as Element).closest("dialog") === sheet;
+      from = mine && box.scrollTop <= 0 ? { y: touches[0].clientY, time: Date.now() } : undefined;
+    };
+    const move = (event: TouchEvent) => {
+      if (!from) return;
+      pull = event.touches[0].clientY - from.y;
+      // Going up scrolls what is inside, as usual.
+      if (pull <= 0 && !sheet.style.translate) return;
+      event.preventDefault();
+      sheet.style.transition = "none";
+      sheet.style.translate = `0 ${Math.max(0, pull)}px`;
+    };
+    const end = () => {
+      if (!from) return;
+      const quick = pull > 24 && pull / (Date.now() - from.time) > 0.3;
+      sheet.style.transition = sheet.style.translate = "";
+      if (pull > 90 || quick) close();
+      from = undefined;
+      pull = 0;
+    };
+    // On a wider screen there is no More button, so the sheet can't be left open there.
+    const wide = matchMedia("(min-width: 761px)");
+    sheet.addEventListener("touchstart", start, { passive: true });
+    sheet.addEventListener("touchmove", move, { passive: false });
+    sheet.addEventListener("touchend", end);
+    sheet.addEventListener("touchcancel", end);
+    wide.addEventListener("change", onClose);
+    return () => {
+      wide.removeEventListener("change", onClose);
+      sheet.close();
+    };
   }, []);
+
+  useEffect(() => {
+    if (!closing) return;
+    // As long as the slide in dash.css. Closing it first gives the focus back to the More button.
+    const gone = setTimeout(() => {
+      dialog.current?.close();
+      onClose();
+    }, 280);
+    return () => clearTimeout(gone);
+  }, [closing]);
+
   return (
     <dialog
       ref={dialog}
       className="sheet"
       aria-label="More"
-      onCancel={onClose}
-      onClick={(event) => (event.target === event.currentTarget || (event.target as Element).closest("a")) && onClose()}
-      onTouchStart={(event) => (start.current = event.touches[0].clientY)}
-      onTouchMove={(event) => start.current !== null && setPull(Math.max(0, event.touches[0].clientY - start.current))}
-      onTouchEnd={() => {
-        if (pull > 80) onClose();
-        else setPull(0);
-        start.current = null;
+      data-closing={closing || undefined}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
       }}
-      style={pull ? { translate: `0 ${pull}px`, transition: "none" } : undefined}
+      onClick={(event) => (event.target === event.currentTarget || (event.target as Element).closest("a")) && close()}
     >
       <div>
-        <button type="button" className="grip" aria-label="Close" onClick={onClose} />
+        <button type="button" className="grip" aria-label="Close" onClick={close} />
         {children}
       </div>
     </dialog>

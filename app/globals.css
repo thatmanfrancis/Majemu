@@ -269,7 +269,7 @@ dialog.install-help.install-help {
   }
   /* Clear of the bar at the bottom of the dashboard. */
   .dash:has(nav.bar) .cookie-notice.cookie-notice {
-    bottom: calc(84px + env(safe-area-inset-bottom));
+    bottom: calc(100px + env(safe-area-inset-bottom));
   }
 }
 /* The public menu fills a phone's screen. */

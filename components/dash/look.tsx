@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Alert, PageHead, Text, useChange } from "@/components/dash/kit";
+import { LogoPick } from "@/components/dash/logo-pick";
 import { Paper, sampleInvoice, type PaperStyle } from "@/components/dash/paper";
 import { requestJson } from "@/lib/client-api";
 
@@ -14,17 +15,17 @@ const layouts = [
   { value: "MINIMAL", name: "Minimal", drawing: [line("50%", 10, "#050505"), line("0", 6), line("80%", 4), line("100%", 4), line("60%", 4)] },
 ] as const;
 
-export function Look({ endpoint, seller, look }: { endpoint: string; seller: { name: string; address: string | null }; look: Required<PaperStyle> }) {
+export function Look({ base, seller, look }: { base: string; seller: { name: string; address: string | null }; look: Required<PaperStyle> }) {
   const { busy, problem, run } = useChange();
   const [layout, setLayout] = useState(look.layout);
   const [brandColor, setBrandColor] = useState(look.brandColor);
-  const [logoUrl, setLogoUrl] = useState(look.logoUrl ?? "");
-  const logo = logoUrl.trim() || null;
+  const [logoUrl, setLogoUrl] = useState(look.logoUrl);
 
   const save = () =>
     run(async () => {
-      // An unchanged logo keeps following the one in the business details.
-      await requestJson(endpoint, { method: "PUT", body: { layout, brandColor, ...(logo !== look.logoUrl && { logoUrl: logo }) } });
+      // The logo belongs to the business. Saving it there also clears one that an older look still holds.
+      await requestJson(base, { method: "PATCH", body: { logoUrl } });
+      await requestJson(`${base}/invoice-style`, { method: "PUT", body: { layout, brandColor } });
       return "Saved. New invoices look like this.";
     });
 
@@ -51,16 +52,7 @@ export function Look({ endpoint, seller, look }: { endpoint: string; seller: { n
               </div>
             </fieldset>
             <Text label="Colour" type="color" value={brandColor} onChange={(event) => setBrandColor(event.target.value)} />
-            <Text
-              label="Logo link (optional)"
-              type="url"
-              pattern="https://.+"
-              title="A link that starts with https://"
-              maxLength={2048}
-              placeholder="https://"
-              value={logoUrl}
-              onChange={(event) => setLogoUrl(event.target.value)}
-            />
+            <LogoPick base={base} value={logoUrl} onChange={setLogoUrl} />
             <Alert>{problem}</Alert>
             <div className="row">
               <button className="button" disabled={busy}>
@@ -73,7 +65,7 @@ export function Look({ endpoint, seller, look }: { endpoint: string; seller: { n
           </div>
         </form>
         <div className="card">
-          <Paper invoice={sampleInvoice(seller)} style={{ layout, brandColor, logoUrl: logo && /^https:\/\/[^/]+\../.test(logo) ? logo : null }} payable />
+          <Paper invoice={sampleInvoice(seller)} style={{ layout, brandColor, logoUrl }} payable />
         </div>
       </div>
     </>

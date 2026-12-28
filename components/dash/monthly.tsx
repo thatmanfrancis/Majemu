@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Day } from "@/components/dash/day";
 import { Icon } from "@/components/dash/icons";
-import { Alert, Choice, Confirm, Drawer, PageHead, Picture, Problem, Text, useChange } from "@/components/dash/kit";
+import { Alert, BigAmount, Choice, Confirm, Drawer, PageHead, Picture, Problem, Text, useChange } from "@/components/dash/kit";
 import { requestJson } from "@/lib/client-api";
 import { money, monthName, showDay, today, count } from "@/lib/dash/display";
 
@@ -54,6 +55,9 @@ export function Monthly({ schedules, drafts, base, draft }: { schedules: Schedul
     });
     if (started) setAdding(false);
   };
+  const live = schedules.filter(({ paused, endedAt }) => !paused && !endedAt);
+  const paused = schedules.filter(({ paused, endedAt }) => paused && !endedAt);
+  const next = [...live].sort((one, other) => one.nextIssueDate.getTime() - other.nextIssueDate.getTime());
   const add = () => {
     setProblem("");
     setChosen(drafts[0]?.id ?? "");
@@ -71,6 +75,38 @@ export function Monthly({ schedules, drafts, base, draft }: { schedules: Schedul
         )}
       </PageHead>
       {!adding && !ending && <Alert>{problem}</Alert>}
+      {live.length > 0 && (
+        <div className="pair figures">
+          <section className="panel black still">
+            <div>
+              <p>Goes out every month</p>
+              <BigAmount>
+                {money(
+                  live.reduce((sum, { total, currency }) => (currency === live[0].currency ? sum + BigInt(total) : sum), 0n),
+                  live[0].currency,
+                )}
+              </BigAmount>
+            </div>
+            <p>
+              {count(live.length, "invoice")}, sent for you.{paused.length > 0 && ` ${count(paused.length, "is", "are")} paused.`}
+            </p>
+          </section>
+          <section className="panel agreed">
+            <h2>Going out next</h2>
+            <ul className="rows full">
+              {next.slice(0, 3).map(({ id, client, total, currency, nextIssueDate }) => (
+                <li key={id}>
+                  <span>
+                    <b title={client}>{client}</b>
+                    <small>{money(total, currency)}</small>
+                  </span>
+                  <b>{showDay(nextIssueDate)}</b>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      )}
       {schedules.length ? (
         <div className="cards">
           {schedules.map((schedule) => (
@@ -97,7 +133,7 @@ export function Monthly({ schedules, drafts, base, draft }: { schedules: Schedul
                 <small>{schedule.endedAt ? "each month" : `every month, ${schedule.sent} sent`}</small>
               </div>
               {!schedule.endedAt && (
-                <div className="row last">
+                <div className="row last acts">
                   {schedule.paused ? (
                     <button type="button" className="button little" disabled={busy} onClick={() => change(schedule, "RESUME", "It’s on again.")}>
                       Resume
@@ -183,7 +219,7 @@ export function Monthly({ schedules, drafts, base, draft }: { schedules: Schedul
                   </option>
                 ))}
               </Choice>
-              <Text label="First one goes out" type="date" required min={today()} value={first} onChange={(event) => setFirst(event.target.value)} />
+              <Day label="First one goes out" required min={today()} value={first} onChange={(event) => setFirst(event.target.value)} />
               <div className="card black">
                 <p>After that</p>
                 <p className="big" style={{ lineHeight: 1.3, fontSize: 28 }}>

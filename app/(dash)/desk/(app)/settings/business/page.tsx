@@ -14,7 +14,8 @@ export default async function BusinessPage() {
         lead="Changes show on new invoices. Ones you’ve sent stay as they were."
         back={{ name: "Settings", href: "/desk/settings" }}
       />
-      <BusinessForm business={business} />
+      {/* The logo that new invoices show, wherever it was set. */}
+      <BusinessForm key={business.look.logoUrl} business={{ ...business, logoUrl: business.look.logoUrl }} />
     </>
   );
 }

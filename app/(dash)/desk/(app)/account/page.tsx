@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHead } from "@/components/dash/kit";
 import { ResetPassword } from "@/components/dash/reset-password";
+import { YourName } from "@/components/dash/your-name";
 import { InstallButton } from "@/components/install";
 import { leave } from "@/lib/dash/actions";
 import { initials } from "@/lib/dash/display";
@@ -17,12 +18,15 @@ export default async function AccountPage() {
       <PageHead title="Your account" />
       <div className="stack narrow">
         <section className="card">
-          <div className="row" style={{ flexWrap: "nowrap", gap: 18 }}>
-            <span className="initials large black">{initials(user.name)}</span>
-            <div>
-              <h2>{user.name}</h2>
-              <small style={{ marginTop: 5 }}>{user.email}, confirmed</small>
+          <div className="apart fall">
+            <div className="row" style={{ flexWrap: "nowrap", gap: 18, minWidth: 0 }}>
+              <span className="initials large black">{initials(user.name)}</span>
+              <span style={{ minWidth: 0 }}>
+                <h2>{user.name}</h2>
+                <small style={{ marginTop: 5 }}>{user.email}, confirmed</small>
+              </span>
             </div>
+            <YourName name={user.name} />
           </div>
         </section>
         <section className="card">

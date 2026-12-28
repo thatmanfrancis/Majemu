@@ -12,11 +12,13 @@ export default async function BankPage() {
     where: { id: business.id },
     select: { bankTransferDetails: true, monoAccountId: true, monoPendingAccountId: true },
   });
+  const bank = bankTransferDetailsSchema.safeParse(bankTransferDetails).data;
   return (
     <Bank
+      key={JSON.stringify(bank)}
       endpoint={`${base}/bank-transfer`}
       customer={{ name: user.name, email: user.email }}
-      bank={bankTransferDetailsSchema.safeParse(bankTransferDetails).data}
+      bank={bank}
       connected={Boolean(monoAccountId)}
       pending={Boolean(monoPendingAccountId)}
       monoKey={process.env.MONO_SECRET_KEY ? process.env.NEXT_PUBLIC_MONO_PUBLIC_KEY : undefined}

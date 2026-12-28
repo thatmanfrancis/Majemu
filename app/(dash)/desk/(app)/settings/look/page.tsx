@@ -9,7 +9,7 @@ export default async function LookPage() {
   return (
     <Look
       key={JSON.stringify(business.look)}
-      endpoint={`${base}/invoice-style`}
+      base={base}
       seller={{ name: business.name, address: business.address }}
       look={business.look}
     />

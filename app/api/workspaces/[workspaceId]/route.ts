@@ -34,10 +34,17 @@ export async function PATCH(request: Request, { params }: WorkspaceContext) {
 
   const { workspaceId } = await params;
   // Keep the role check in the write query so a revoked admin cannot update from a stale read.
-  const [workspace] = await prisma.business.updateManyAndReturn({
-    where: { id: workspaceId, ...workspaceAccess(actor.userId, "manage") },
-    data: result.data,
-    select: workspaceProfile,
+  const workspace = await prisma.$transaction(async (tx) => {
+    const [saved] = await tx.business.updateManyAndReturn({
+      where: { id: workspaceId, ...workspaceAccess(actor.userId, "manage") },
+      data: result.data,
+      select: workspaceProfile,
+    });
+    // The invoice look may still hold an older logo, which would win over the new one.
+    if (saved && result.data.logoUrl !== undefined) {
+      await tx.$executeRaw`UPDATE "Business" SET "invoiceStyle" = "invoiceStyle" - 'logoUrl' WHERE id = ${workspaceId} AND jsonb_typeof("invoiceStyle") = 'object'`;
+    }
+    return saved;
   });
 
   return workspace ? Response.json({ workspace }) : workspaceNotFound();

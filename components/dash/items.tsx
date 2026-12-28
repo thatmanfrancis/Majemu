@@ -1,15 +1,21 @@
 "use client";
 
 import { useState } from "react";
+import { Ranks } from "@/components/dash/ages";
 import { Icon } from "@/components/dash/icons";
 import { Amount, Area, Confirm, Drawer, PageHead, Picture, Problem, Text, useChange } from "@/components/dash/kit";
 import { requestJson } from "@/lib/client-api";
-import { money, readAmount, typedAmount } from "@/lib/dash/display";
+import { count, money, readAmount, typedAmount } from "@/lib/dash/display";
 
-type Item = { id: string; name: string; description: string | null; unitPrice: string; taxPct: string };
+type Item = { id: string; name: string; description: string | null; unitPrice: string; taxPct: string; sold?: { invoices: number; billed: string } };
 
 export function Items({ items, base, canManage, currency, usualTax }: { items: Item[]; base: string; canManage: boolean; currency: string; usualTax: string }) {
   const [open, setOpen] = useState<Item | "new">();
+  const [search, setSearch] = useState("");
+  const words = search.trim().toLowerCase();
+  const shown = items.filter(({ name, description }) => `${name} ${description ?? ""}`.toLowerCase().includes(words));
+  const sellers = items.flatMap(({ name, sold }) => (sold ? [{ name, ...sold }] : [])).sort((one, other) => (BigInt(one.billed) < BigInt(other.billed) ? 1 : -1));
+  const [best] = sellers;
   return (
     <>
       <PageHead title="Items" lead="Things you sell often. Pick them when you write an invoice.">
@@ -20,9 +26,43 @@ export function Items({ items, base, canManage, currency, usualTax }: { items: I
           </button>
         )}
       </PageHead>
+      {best && (
+        <div className="pair figures">
+          <section className="panel black still">
+            <div>
+              <p>Your best seller</p>
+              <p className="big best">{best.name}</p>
+            </div>
+            <p>
+              {money(best.billed, currency)} billed on {count(best.invoices, "invoice")}.
+            </p>
+          </section>
+          <section className="panel agreed">
+            <h2>What brings in most</h2>
+            <Ranks rows={sellers.map(({ name, billed }) => ({ name, amount: billed }))} currency={currency} />
+          </section>
+        </div>
+      )}
+      {items.length > 6 && (
+        <div className="find">
+          <p className="soft">{count(items.length, "item")}</p>
+          <div className="search">
+            <Text
+              label="Item name"
+              hidden
+              type="search"
+              placeholder="Item name"
+              before={<Icon name="search" />}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+        </div>
+      )}
+      {items.length > 0 && !shown.length && <p className="soft">Nothing by that name. Try another word.</p>}
       {items.length ? (
         <div className="cards">
-          {items.map((item) => (
+          {shown.map((item) => (
             <article className="card" key={item.id} style={{ gap: 10 }}>
               <div className="apart start">
                 <h2>{item.name}</h2>
@@ -32,7 +72,8 @@ export function Items({ items, base, canManage, currency, usualTax }: { items: I
                   </button>
                 )}
               </div>
-              <p className="soft">{item.description}</p>
+              {item.description && <p className="soft">{item.description}</p>}
+              {item.sold && <small>On {count(item.sold.invoices, "invoice")}</small>}
               <div className="apart last" style={{ paddingTop: 18 }}>
                 <span className="big" style={{ fontSize: 26 }}>
                   {money(item.unitPrice, currency)}

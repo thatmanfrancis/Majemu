@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Day } from "@/components/dash/day";
 import { Alert, Amount, Choice, Drawer, Moment, Problem, Text, useChange } from "@/components/dash/kit";
 import { RequestError, requestJson } from "@/lib/client-api";
 import type { Document } from "@/lib/dash/data";
@@ -108,6 +109,26 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
   const isHeld = held.some((transfer) => transfer.reference === question?.reference);
   const typed = readAmount(amount);
 
+  const whichPayment = ({ reference }: Transfer) => (
+    <>
+      <button type="button" className="light" disabled={busy} onClick={() => run(() => review(reference, false))}>
+        Second payment
+      </button>
+      <button type="button" className="button" disabled={busy} onClick={() => run(() => review(reference, true))}>
+        Same payment
+      </button>
+    </>
+  );
+  const received = (transfer: Transfer) => (
+    <button type="button" className="button" onClick={() => open(transfer)}>
+      Money received
+    </button>
+  );
+  const canConfirmIt = ({ amount: sent }: Transfer) => canManage && BigInt(sent) <= balance;
+  // A phone has the answer at the bottom of the screen when there is only one question. With more, each keeps its own buttons.
+  const actions =
+    canManage && held.length + reported.length === 1 && (held.length ? whichPayment(held[0]) : canConfirmIt(reported[0]) ? received(reported[0]) : undefined);
+
   const waiting = (held.length > 0 || reported.length > 0 || started.length > 0) && (
     <div className="asks">
       {held.map((transfer) => (
@@ -121,20 +142,13 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
             </small>
           </div>
           {canManage && (
-            <div className="row">
-              <button type="button" className="light" disabled={busy} onClick={() => run(() => review(transfer.reference, false))}>
-                Second payment
-              </button>
-              <button type="button" className="button" disabled={busy} onClick={() => run(() => review(transfer.reference, true))}>
-                Same payment
-              </button>
-            </div>
+            <div className={actions ? "row moved" : "row"}>{whichPayment(transfer)}</div>
           )}
         </section>
       ))}
       {reported.map((transfer) => {
+        const canConfirm = canConfirmIt(transfer);
         const tooMuch = BigInt(transfer.amount) > balance;
-        const canConfirm = canManage && !tooMuch;
         return (
           <section className="ask" key={transfer.reference}>
             <div>
@@ -144,11 +158,7 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
                 {tooMuch && " This is more than what’s left to pay. Check your bank for an extra payment."}
               </small>
             </div>
-            {canConfirm && (
-              <button type="button" className="button" onClick={() => open(transfer)}>
-                Money received
-              </button>
-            )}
+            {canConfirm && <div className={actions ? "moved" : undefined}>{received(transfer)}</div>}
           </section>
         );
       })}
@@ -218,7 +228,7 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
               <small>Reference {form.reference}</small>
             </div>
           )}
-          <Text label="Date received" type="date" required max={today()} value={date} onChange={(event) => edited(setDate)(event.target.value)} />
+          <Day label="Date received" required max={today()} value={date} onChange={(event) => edited(setDate)(event.target.value)} />
           {form !== "other" && (
             <Text
               label="Bank transaction reference (optional)"
@@ -310,5 +320,5 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
     </>
   );
 
-  return { waiting, asking: held.length > 0 || reported.length > 0, dialogs, record: () => open("other") };
+  return { waiting, actions, asking: held.length > 0 || reported.length > 0, dialogs, record: () => open("other") };
 }

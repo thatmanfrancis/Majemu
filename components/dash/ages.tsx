@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { money } from "@/lib/dash/display";
 
 /** What is still owed, cut up by when it's due: a bar, and the amounts under it. */
@@ -31,3 +32,22 @@ export const Bar = ({ amount, dark = 0n, most }: { amount: bigint; dark?: bigint
     {amount > dark && <i className="half" style={{ width: `${(Number(amount - dark) / Number(most)) * 100}%` }} />}
   </span>
 );
+
+/** Amounts by name, biggest first, each with a bar. Past `most` lines, the rest are added up in the last one. */
+export function Ranks({ rows, currency, most: lines = 4, rest = "Everything else" }: { rows: { name: string; amount: string | bigint; href?: string }[]; currency: string; most?: number; rest?: string }) {
+  const named = rows.length > lines ? rows.slice(0, lines - 1) : rows;
+  const others = rows.slice(named.length);
+  const shown = [...named, ...(others.length ? [{ name: rest, amount: others.reduce((sum, { amount }) => sum + BigInt(amount), 0n), href: undefined }] : [])];
+  const most = shown.reduce((top, { amount }) => (BigInt(amount) > top ? BigInt(amount) : top), 1n);
+  return (
+    <ul className="ranks">
+      {shown.map(({ name, amount, href }) => (
+        <li key={name}>
+          <b title={name}>{href ? <Link href={href}>{name}</Link> : name}</b>
+          <b className="number">{money(amount, currency)}</b>
+          <Bar amount={BigInt(amount)} most={most} />
+        </li>
+      ))}
+    </ul>
+  );
+}

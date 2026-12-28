@@ -16,6 +16,7 @@ import {
   type InputHTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
@@ -57,8 +58,8 @@ export const Alert = ({ children }: { children?: ReactNode }) =>
     </p>
   ) : null;
 
-type Common = { label: string; hint?: ReactNode; wide?: boolean; hidden?: boolean };
-function Box({ label, hint, wide, hidden, id, children }: Common & { id: string; children: ReactNode }) {
+export type Common = { label: string; hint?: ReactNode; wide?: boolean; hidden?: boolean };
+export function Box({ label, hint, wide, hidden, id, children }: Common & { id: string; children: ReactNode }) {
   return (
     <div className={wide ? "field wide" : "field"}>
       <label htmlFor={id} className={hidden ? "unseen" : undefined}>
@@ -139,6 +140,35 @@ const listed = (nodes: ReactNode): Listed[] =>
     return node.type === "option" ? [{ value: String(value ?? words(children)), text: words(children), disabled: Boolean(disabled) }] : listed(children);
   });
 
+/** Puts a menu under its button, or above it when there is more room there. A phone ignores this and shows a sheet. */
+export function hang(button: HTMLElement, { style }: HTMLElement, least = 200, tall = 360) {
+  const box = button.getBoundingClientRect();
+  const below = innerHeight - box.bottom - 16;
+  const up = below < Math.min(tall, 240) && box.top > below;
+  const width = Math.min(Math.max(box.width, least), innerWidth - 16);
+  style.setProperty("--width", `${width}px`);
+  style.setProperty("--left", `${Math.max(8, Math.min(box.left, innerWidth - width - 8))}px`);
+  style.setProperty("--top", up ? "auto" : `${box.bottom + 6}px`);
+  style.setProperty("--bottom", up ? `${innerHeight - box.top + 6}px` : "auto");
+  style.setProperty("--height", `${Math.min(tall, up ? box.top - 16 : below)}px`);
+}
+
+/** Closes a menu when the page moves under it, because it hangs in place. */
+export function useHanging(menu: RefObject<HTMLElement | null>, open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: Event) => {
+      if (event.type === "resize" || !menu.current?.contains(event.target as Node)) menu.current?.hidePopover();
+    };
+    addEventListener("scroll", away, true);
+    addEventListener("resize", away);
+    return () => {
+      removeEventListener("scroll", away, true);
+      removeEventListener("resize", away);
+    };
+  }, [menu, open]);
+}
+
 /**
  * Picks one thing from a list. It takes the same props and <option>s as a <select>, and draws its own list:
  * a menu under the box on a computer, and a sheet from the bottom of a phone.
@@ -156,19 +186,6 @@ export function Choice({ label, hint, wide, hidden, children, ...input }: Common
   const [active, setActive] = useState(0);
   const value = input.value === undefined ? own : String(input.value);
   const at = options.findIndex((option) => option.value === value);
-
-  const place = () => {
-    const box = button.current!.getBoundingClientRect();
-    const { style } = list.current!;
-    const below = innerHeight - box.bottom - 16;
-    const up = below < 240 && box.top > below;
-    const width = Math.min(Math.max(box.width, 200), innerWidth - 16);
-    style.setProperty("--width", `${width}px`);
-    style.setProperty("--left", `${Math.max(8, Math.min(box.left, innerWidth - width - 8))}px`);
-    style.setProperty("--top", up ? "auto" : `${box.bottom + 6}px`);
-    style.setProperty("--bottom", up ? `${innerHeight - box.top + 6}px` : "auto");
-    style.setProperty("--height", `${Math.min(360, up ? box.top - 16 : below)}px`);
-  };
 
   const pick = ({ value: next, disabled }: Listed) => {
     if (disabled) return;
@@ -225,19 +242,7 @@ export function Choice({ label, hint, wide, hidden, children, ...input }: Common
     if (!open) return;
     list.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" });
   }, [open, active]);
-  useEffect(() => {
-    if (!open) return;
-    // The list hangs in place, so it closes when the page moves under it.
-    const away = (event: Event) => {
-      if (event.type === "resize" || !list.current?.contains(event.target as Node)) list.current?.hidePopover();
-    };
-    addEventListener("scroll", away, true);
-    addEventListener("resize", away);
-    return () => {
-      removeEventListener("scroll", away, true);
-      removeEventListener("resize", away);
-    };
-  }, [open]);
+  useHanging(list, open);
 
   return (
     <Box {...{ label, hint, wide, hidden, id }}>
@@ -282,7 +287,7 @@ export function Choice({ label, hint, wide, hidden, children, ...input }: Common
           popover="auto"
           onBeforeToggle={(event) => {
             if (event.newState !== "open") return;
-            place();
+            hang(button.current!, list.current!);
             setActive(Math.max(at, 0));
           }}
           onToggle={(event) => {
@@ -328,7 +333,7 @@ export function Toggle({ label, hint, ...input }: { label: string; hint?: ReactN
   );
 }
 
-function useDialog(onClose: () => void) {
+export function useDialog(onClose: () => void) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const open = dialog.current;
@@ -476,7 +481,7 @@ export function Moment({
   );
 }
 
-const states: Record<string, string> = { DRAFT: "Draft", SENT: "Sent", PART_PAID: "Part paid", PAID: "Paid", VOID: "Cancelled" };
+const states: Record<string, string> = { DRAFT: "Draft", SENT: "Sent", ACCEPTED: "Said yes", ENDED: "Ended", INVOICED: "Invoiced", PART_PAID: "Part paid", PAID: "Paid", VOID: "Cancelled" };
 export const Status = ({ status, late }: { status: string; late?: boolean }) => (
   <span className={`status ${late ? "late" : status.toLowerCase()}`}>{late ? "Late" : states[status]}</span>
 );
@@ -553,6 +558,9 @@ export function PageHead({
     </>
   );
 }
+
+/** The main button of a page, at the bottom of a phone's screen where a thumb can reach it. A computer has it in the page instead. */
+export const ActBar = ({ children }: { children: ReactNode }) => <div className="act-bar">{children}</div>;
 
 /** The one big amount on a page. */
 export const BigAmount = ({ children }: { children: string }) => (

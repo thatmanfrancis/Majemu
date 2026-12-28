@@ -91,10 +91,13 @@ Workspace routes require an Auth.js session and a verified email. After a Google
 | `GET /api/workspaces/:workspaceId` | Owner, admin, staff | Reads the billing profile. |
 | `PATCH /api/workspaces/:workspaceId` | Owner, admin | Updates billing profile fields. |
 | `GET /api/workspaces/:workspaceId/members` | Owner, admin | Lists workspace members. |
-| `PUT /api/workspaces/:workspaceId/members` | Owner | Adds an existing verified Majemu account by `email` or changes its `role` to `ADMIN` or `STAFF`. |
+| `PUT /api/workspaces/:workspaceId/members` | Owner | Adds a verified Majemu account by `email`, or changes its `role` to `ADMIN` or `STAFF`. An email without one gets an invite, up to 20 a day. |
+| `DELETE /api/workspaces/:workspaceId/members/invites/:inviteId` | Owner | Cancels an invite that nobody has used. |
+| `POST /api/workspaces/:workspaceId/logo` | Owner, admin | Keeps a PNG or JPEG of up to 1 MB and returns its `logoUrl`. Save that with `PATCH`. |
+| `PATCH /api/account` | Verified user | Changes the person's own `name`. |
 | `DELETE /api/workspaces/:workspaceId/members/:userId` | Owner | Removes a staff or admin membership. |
 
-Admins are scoped to a workspace. They cannot assign roles or change workspace ownership. Member provisioning attaches an already verified user to the workspace, and email invitations are a separate feature.
+Admins are scoped to a workspace. They cannot assign roles or change workspace ownership. An invite waits in `TeamInvite` and becomes a membership when that email is confirmed. Logos are kept in `BusinessLogo` and served from `/api/public/logos/:id`. Old ones stay, because invoices that were already shared still show them.
 
 ## Clients, catalog, and invoice drafts
 
@@ -140,6 +143,7 @@ Majemu displays the workspace's own receiving account. The client transfers in t
 | `GET /api/workspaces/:workspaceId/invoices/:invoiceId/payments` | Lists posted payments and direct-transfer attempts. |
 | `POST /api/workspaces/:workspaceId/invoices/:invoiceId/payments` | Owner or admin records a bank credit after checking the receiving account. Send a UUID `requestId`, minor-unit string `amount`, `method`, and optional ISO `paidAt`. To confirm a client's transfer, also send its `transferReference`, and optionally the receiving bank's `bankTransactionReference`. A `409` with `code: "POSSIBLE_DUPLICATE"` means the amount matches an open or recorded transfer. Send `transferReference` if it is the same payment, or `separatePayment: true` if it is not. |
 | `POST /api/workspaces/:workspaceId/invoices/:invoiceId/payments/review` | Owner or admin answers for a transfer the bank check held because it may already be recorded. Send `transferReference` and `samePayment`. The balance changes only when `samePayment` is `false`. |
+| `POST /api/workspaces/:workspaceId/invoices/:invoiceId/refunds` | Owner or admin records money they sent back. Send a UUID `requestId`, the `paymentId`, a minor-unit string `amount`, and optional ISO `refundedAt` and `reason`. No money moves. The invoice's balance stays the same, and the refund counts as money out. |
 | `GET /api/public/invoices/:token/receipts/:receiptId` | Returns the receipt and the balance at the time of payment. |
 
 Set `MONO_SECRET_KEY` to enable read-only verification. The scheduled job examines reported transfers on linked accounts and confirms only a matching inbound credit with the expected amount, a single exact narration reference, and a date after the instructions were created. Missing references, stale feeds, unmatched accounts, and ambiguous credits stay pending for merchant review. A credit that may repeat a payment recorded by hand is held in the `REVIEW` state until the seller answers. The bank account page includes the Mono Connect widget. Live bank timing tests are pending. Older invoices without a bank snapshot still support offline recording. Historical Paystack migrations and database records remain available for audit.
@@ -161,7 +165,7 @@ Run the app and open `/` for the public waitlist, or `/desk` to sign in, name a 
 
 The dashboard pages are in the `app/(dash)` route group, their components are in `components/dash`, and their styles are in `app/(dash)/dash.css`. The pages read through `lib/dash/data.ts`, and every change goes through the `/api/workspaces` routes, which check permissions again. The open business and the folded sidebar are kept in two cookies that only `/desk` receives. Owners and admins see everything except that only the owner sees the bank account and changes the team. Staff see invoices, quotes, clients and items, and can add expenses when the owner allows it.
 
-`POST /api/workspaces/:workspaceId/invoices/:invoiceId/cancel` closes a draft, invoice or quote that has no payments. The shared link stops working and waiting reminders are canceled. It answers 409 when there is a payment, when the client has reported a transfer, or when the draft is the template of a monthly invoice.
+`POST /api/workspaces/:workspaceId/invoices/:invoiceId/cancel` closes a draft, invoice or quote that has no payments, or whose payments were all refunded. The shared link stops working and waiting reminders are canceled. It answers 409 when there is a payment that wasn't refunded, when the client has reported a transfer, or when the draft is the template of a monthly invoice.
 
 Set `NEXT_PUBLIC_MONO_PUBLIC_KEY` with its matching `MONO_SECRET_KEY`. Only the public key is bundled into the browser. Link a sandbox account from **Settings > Bank account** before trying bank verification. When Mono is still loading the account details, use **Check again** to resume the existing exchange. Configure Resend's verified sender to email real recipients. In local testing, Resend's documented `onboarding@resend.dev` and `delivered@resend.dev` pair can validate the key without sending to a real customer.
 

@@ -32,7 +32,7 @@ function useRequest() {
   return { pending, problem, run, setProblem };
 }
 
-const emailBox = { label: "Email", name: "email", type: "email", placeholder: "you@example.com", autoComplete: "email", maxLength: 254 };
+const emailBox = { label: "Email", name: "email", type: "email", example: "you@example.com", autoComplete: "email", maxLength: 254 };
 
 export function EnterForm({ children, problem: arrived = "" }: { children: ReactNode; problem?: string }) {
   const router = useRouter();
@@ -41,7 +41,8 @@ export function EnterForm({ children, problem: arrived = "" }: { children: React
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const email = text(event.currentTarget, "email"), password = text(event.currentTarget, "password");
+    const email = text(event.currentTarget, "email"),
+      password = text(event.currentTarget, "password");
     setMismatch(false);
     void run(
       async () => {
@@ -68,19 +69,29 @@ export function EnterForm({ children, problem: arrived = "" }: { children: React
   };
 
   return (
-    <Screen object="key" title="Welcome back.">
+    <Screen
+      object="key"
+      title="Welcome back."
+      more={
+        <>
+          {children}
+          <p className="also">
+            New to Majemu? <Link href="/desk/begin">Create an account</Link>
+          </p>
+        </>
+      }
+    >
       <form onSubmit={submit}>
         <Problem>{problem || (pending ? "" : arrived)}</Problem>
         <Field {...emailBox} wrong={mismatch} />
-        <PasswordField wrong={mismatch} beside={<Link href="/desk/recover">Forgot it?</Link>} />
+        <PasswordField wrong={mismatch} />
+        <Link className="forgot" href="/desk/recover">
+          Forgot your password?
+        </Link>
         <SubmitButton pending={pending} busy="Signing in">
           Sign in
         </SubmitButton>
       </form>
-      {children}
-      <p>
-        New to Majemu? <Link href="/desk/begin">Create an account</Link>
-      </p>
     </Screen>
   );
 }
@@ -101,20 +112,27 @@ export function BeginForm({ children }: { children: ReactNode }) {
   };
 
   return (
-    <Screen object="pen" title="Put your name on it.">
+    <Screen
+      object="pen"
+      title="Put your name on it."
+      more={
+        <>
+          {children}
+          <p className="also">
+            Already have an account? <Link href="/desk/enter">Sign in</Link>
+          </p>
+        </>
+      }
+    >
       <form onSubmit={submit}>
         <Problem>{problem}</Problem>
-        <Field label="Your name" name="name" placeholder="Ada Okafor" autoComplete="name" maxLength={100} />
+        <Field label="Your name" name="name" example="Ada Okafor" autoComplete="name" maxLength={100} />
         <Field {...emailBox} />
         <PasswordField fresh />
         <SubmitButton pending={pending} busy="Creating your account">
           Create account
         </SubmitButton>
       </form>
-      {children}
-      <p>
-        Already have an account? <Link href="/desk/enter">Sign in</Link>
-      </p>
     </Screen>
   );
 }
@@ -142,7 +160,8 @@ export function ConfirmForm() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const email = known?.email ?? text(event.currentTarget, "email"), password = known?.password ?? text(event.currentTarget, "password");
+    const email = known?.email ?? text(event.currentTarget, "email"),
+      password = known?.password ?? text(event.currentTarget, "password");
     void run(
       async () => {
         await post("verify-email", { email, code: code.join(""), password });
@@ -170,14 +189,15 @@ export function ConfirmForm() {
     });
   };
 
-  const start = () => run(async () => {
-    if (!known) return;
-    await post("login", { email: known.email, password: known.password });
-    pendingAccount.clear();
-    router.replace("/desk");
-    router.refresh();
-    return true;
-  });
+  const start = () =>
+    run(async () => {
+      if (!known) return;
+      await post("login", { email: known.email, password: known.password });
+      pendingAccount.clear();
+      router.replace("/desk");
+      router.refresh();
+      return true;
+    });
 
   if (confirmed) {
     return (
@@ -194,7 +214,35 @@ export function ConfirmForm() {
   }
 
   return (
-    <Screen object="mail" title="Check your email.">
+    <Screen
+      object="mail"
+      title="Check your email."
+      more={
+        known ? (
+          <>
+            <p>
+              Nothing yet? Check spam.{" "}
+              {wait ? (
+                `New code in ${wait}s.`
+              ) : (
+                <button type="button" className="inline" onClick={resend}>
+                  Send a new code
+                </button>
+              )}
+            </p>
+            <p>
+              Wrong address? <Link href="/desk/begin">Change it</Link>
+            </p>
+          </>
+        ) : (
+          account && (
+            <p>
+              Need a new code? <Link href="/desk/enter">Sign in</Link> and we’ll send one.
+            </p>
+          )
+        )
+      }
+    >
       {account && (
         <>
           <p className="lead">
@@ -219,30 +267,6 @@ export function ConfirmForm() {
               Confirm email
             </SubmitButton>
           </form>
-          {known ? (
-            <>
-              <p>
-                Nothing yet? Check spam or{" "}
-                {wait ? (
-                  `send a new code in ${wait}s.`
-                ) : (
-                  <>
-                    <button type="button" className="inline" onClick={resend}>
-                      send a new code
-                    </button>
-                    .
-                  </>
-                )}
-              </p>
-              <p>
-                Wrong address? <Link href="/desk/begin">Go back and change it</Link>
-              </p>
-            </>
-          ) : (
-            <p>
-              Need a new code? <Link href="/desk/enter">Sign in</Link> and we’ll send one.
-            </p>
-          )}
         </>
       )}
     </Screen>
@@ -255,19 +279,24 @@ export function RecoverForm() {
 
   if (sentTo) {
     return (
-      <Screen object="ring" title="Help is on the way.">
+      <Screen
+        object="ring"
+        title="Help is on the way."
+        more={
+          <p className="also">
+            Used another email?{" "}
+            <button type="button" className="inline" onClick={() => setSentTo("")}>
+              Try again
+            </button>
+          </p>
+        }
+      >
         <p className="lead" role="status">
           If <strong>{sentTo}</strong> has an account, a link is on its way there. It works for 30 minutes.
         </p>
         <Link className="go" href="/desk/enter">
           Back to sign in
         </Link>
-        <p>
-          Used another email?{" "}
-          <button type="button" className="inline" onClick={() => setSentTo("")}>
-            Try again
-          </button>
-        </p>
       </Screen>
     );
   }
@@ -282,8 +311,16 @@ export function RecoverForm() {
   };
 
   return (
-    <Screen object="ring" title="Let’s get you back in.">
-      <p className="lead">Tell us the email you signed up with. We’ll send you a link to set a new password.</p>
+    <Screen
+      object="ring"
+      title="Let’s get you back in."
+      more={
+        <p className="also">
+          Remembered it? <Link href="/desk/enter">Sign in</Link>
+        </p>
+      }
+    >
+      <p className="lead">Tell us your email and we’ll send a link to set a new password.</p>
       <form onSubmit={submit}>
         <Problem>{problem}</Problem>
         <Field {...emailBox} />
@@ -291,9 +328,6 @@ export function RecoverForm() {
           Send the link
         </SubmitButton>
       </form>
-      <p>
-        Remembered it? <Link href="/desk/enter">Sign in</Link>
-      </p>
     </Screen>
   );
 }
@@ -334,7 +368,17 @@ export function RenewForm() {
   };
 
   return (
-    <Screen object="padlock" title="Lock it with a new password.">
+    <Screen
+      object="padlock"
+      title="Lock it with a new password."
+      more={
+        token && (
+          <p>
+            This signs you out everywhere else. Link not working? <Link href="/desk/recover">Send a new one</Link>
+          </p>
+        )
+      }
+    >
       {token === "" && (
         <>
           <p className="lead">Open this page from the link in your email. If the link has run out, ask for a new one.</p>
@@ -344,19 +388,13 @@ export function RenewForm() {
         </>
       )}
       {token && (
-        <>
-          <p className="lead">This signs you out everywhere else.</p>
-          <form onSubmit={submit}>
-            <Problem>{problem}</Problem>
-            <PasswordField label="New password" fresh />
-            <SubmitButton pending={pending} busy="Saving">
-              Save password
-            </SubmitButton>
-          </form>
-          <p>
-            Link not working? <Link href="/desk/recover">Send a new one</Link>
-          </p>
-        </>
+        <form onSubmit={submit}>
+          <Problem>{problem}</Problem>
+          <PasswordField label="New password" fresh />
+          <SubmitButton pending={pending} busy="Saving">
+            Save password
+          </SubmitButton>
+        </form>
       )}
     </Screen>
   );

@@ -5,6 +5,7 @@ import { cache } from "react";
 import { auth } from "@/auth";
 import { resolveInvoiceStyle } from "@/lib/invoices";
 import { prisma } from "@/lib/prisma";
+import { joinInvitedTeams } from "@/lib/team";
 import { workspaceAccess, workspaceProfile } from "@/lib/workspaces";
 
 export const businessCookie = "majemu_business";
@@ -19,7 +20,7 @@ export const getSession = cache(async () => {
   const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { id: true, name: true, email: true, emailVerified: true } });
   if (!user) redirect("/desk/enter");
 
-  const rows = await prisma.business.findMany({
+  const findRows = () => prisma.business.findMany({
     where: workspaceAccess(user.id, "read"),
     select: {
       ...workspaceProfile,
@@ -29,6 +30,9 @@ export const getSession = cache(async () => {
     },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
+  let rows = await findRows();
+  // Someone invited after they confirmed their email, or whose invite was missed then, joins here.
+  if (!rows.length && user.emailVerified && user.email && await joinInvitedTeams(prisma, user.id, user.email)) rows = await findRows();
   return {
     user: { id: user.id, name: user.name || user.email?.split("@")[0] || "You", email: user.email ?? "", verified: Boolean(user.emailVerified) },
     businesses: rows.map(({ ownerId, members, defaultVatPct, invoiceStyle, ...profile }) => {

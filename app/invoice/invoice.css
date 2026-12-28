@@ -1,0 +1,755 @@
+/* What a client sees when they open an invoice, a quote or a receipt. Everything sits inside .guest. */
+@keyframes guest-up {
+  from {
+    translate: 0 100%;
+  }
+}
+@keyframes guest-in {
+  from {
+    scale: 0.96;
+    opacity: 0;
+  }
+}
+@keyframes guest-dim {
+  from {
+    opacity: 0;
+  }
+}
+html:has(.guest) {
+  background: #f3f3f3;
+}
+.guest {
+  --quiet: #5c5c5c;
+  min-height: 100dvh;
+  color: #050505;
+  background: #f3f3f3;
+  font:
+    400 15px/1.5 var(--font-body),
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  :is(h1, h2, p, ul, dl, dd, section) {
+    margin: 0;
+  }
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+  b {
+    font-weight: 600;
+  }
+  small {
+    display: block;
+    font-size: 14px;
+    color: var(--quiet);
+  }
+  :is(b, dd, p, small, strong, h1, h2) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :is(h1, h2, strong) {
+    font-family: var(--font-head), system-ui, sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  a {
+    color: inherit;
+  }
+  .number {
+    flex: none;
+    max-width: 60%;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  button {
+    border: 0;
+    color: inherit;
+    background: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  .from {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    padding-top: env(safe-area-inset-top);
+    background: #f3f3f3f2;
+  }
+  .from > div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    max-width: 1080px;
+    height: 84px;
+    margin: 0 auto;
+    padding: 0 32px;
+  }
+  .from .who {
+    flex: 1;
+    min-width: 0;
+  }
+  .who > * {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .who b {
+    font-size: 16px;
+  }
+  .from img {
+    max-width: 96px;
+    max-height: 44px;
+    border-radius: 8px;
+    object-fit: contain;
+  }
+  .initials {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--brand);
+  }
+  .save {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 13px;
+    font-weight: 600;
+    background: #fff;
+    &:hover {
+      background: #e6e6e6;
+    }
+  }
+
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    align-items: start;
+    gap: 24px;
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 12px 32px 40px;
+    box-sizing: border-box;
+  }
+  .rest {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  /* What to pay, in the colour the business chose */
+  .pay {
+    position: sticky;
+    top: 96px;
+    grid-column: 2;
+    grid-row: 1;
+    padding: 28px;
+    border-radius: 26px;
+    color: var(--ink);
+    background: var(--brand);
+  }
+  .rest {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .pay :is(p, small) {
+    color: var(--soft-ink);
+  }
+  .pay h1 {
+    font: 400 15px/1.5 var(--font-body), system-ui, sans-serif;
+    letter-spacing: 0;
+    color: var(--soft-ink);
+    container-type: inline-size;
+  }
+  /* Long amounts get smaller, so that they stay on one line. */
+  .pay h1 strong {
+    white-space: nowrap;
+    display: block;
+    margin: 4px 0 6px;
+    font-size: min(50px, 100cqi / (var(--letters) * 0.6));
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .bar {
+    display: flex;
+    gap: 4px;
+    height: 10px;
+    margin: 24px 0 4px;
+  }
+  .bar i {
+    min-width: 4px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ink) 28%, var(--brand));
+  }
+  .bar .done {
+    background: var(--ink);
+  }
+  .pay li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 0;
+  }
+  .pay ul {
+    margin-top: 12px;
+  }
+  .pay li + li {
+    border-top: 1px solid color-mix(in srgb, var(--ink) 18%, var(--brand));
+  }
+  .pay .told {
+    margin-top: 16px;
+    color: var(--ink);
+  }
+  .main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 54px;
+    padding: 8px 16px;
+    border-radius: 16px;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+    color: #fff;
+    background: #050505;
+    transition: scale 0.18s;
+    &:hover {
+      background: #2b2b2b;
+    }
+    &:active {
+      scale: 0.98;
+    }
+  }
+  .act {
+    margin-top: 20px;
+  }
+  .act .main {
+    color: #050505;
+    background: #fff;
+    &:hover {
+      background: #e2e2e2;
+    }
+  }
+  .all {
+    display: block;
+    min-height: 44px;
+    margin: 6px auto -10px;
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  [role="alert"] {
+    padding: 12px 14px;
+    border-radius: 14px;
+    font-weight: 600;
+    color: #050505;
+    background: #fff;
+    box-shadow: inset 0 0 0 1.5px #050505;
+  }
+  .pay [role="alert"] {
+    margin: 16px 0 12px;
+    color: #050505;
+  }
+
+  .message {
+    padding: 18px 20px;
+    border-radius: 22px;
+    white-space: pre-line;
+    background: #fff;
+  }
+  details {
+    margin-top: 6px;
+    font-size: 14px;
+    color: var(--quiet);
+  }
+  summary {
+    width: fit-content;
+    padding: 6px 0;
+    cursor: pointer;
+  }
+  .sheet {
+    padding: 30px;
+    border-radius: 26px;
+    background: #fff;
+  }
+  .people {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 20px;
+    padding-bottom: 22px;
+  }
+  .people b {
+    display: block;
+  }
+  .sheet li {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 15px 0;
+    border-top: 1px solid #ececec;
+  }
+  .sheet .sums {
+    padding: 12px 0;
+    border-top: 1px solid #ececec;
+    color: var(--quiet);
+  }
+  .sheet .sums li {
+    padding: 4px 0;
+    border: 0;
+  }
+  .total {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 16px;
+    padding-top: 18px;
+    border-top: 2px solid var(--brand);
+  }
+  .total strong {
+    font-size: 28px;
+    line-height: 1.1;
+    margin-left: auto;
+    text-align: right;
+  }
+  .terms {
+    margin-top: 22px;
+    font-size: 14px;
+    white-space: pre-line;
+    color: var(--quiet);
+  }
+  .minimal .total {
+    border-top: 1px solid #ececec;
+  }
+  .minimal .initials {
+    display: none;
+  }
+  .modern .people {
+    margin: -30px -30px 14px;
+    padding: 26px 30px;
+    border-radius: 26px 26px 0 0;
+    color: var(--ink);
+    background: var(--brand);
+  }
+  .modern .people small {
+    color: var(--soft-ink);
+  }
+  .modern .people + ul li:first-child {
+    border: 0;
+  }
+
+  h2 {
+    font-size: 18px;
+    line-height: 1.3;
+  }
+  .rest h2 {
+    margin: 0 0 10px 4px;
+  }
+  .paid {
+    padding: 6px 20px;
+    border-radius: 22px;
+    background: #fff;
+  }
+  .paid li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 0;
+  }
+  .paid li + li {
+    border-top: 1px solid #ececec;
+  }
+  .paid svg {
+    box-sizing: border-box;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 11px;
+    border-radius: 14px;
+    background: #f1f1f1;
+  }
+  .paid span {
+    flex: 1;
+    min-width: 0;
+  }
+  .paid a {
+    padding: 11px 0;
+    font-weight: 600;
+    text-underline-offset: 4px;
+  }
+  .sent-with {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--quiet);
+  }
+  .sent-with a {
+    display: flex;
+    padding: 8px 0;
+  }
+
+  dialog {
+    --soft-ink: var(--quiet);
+    box-sizing: border-box;
+    width: min(460px, 100% - 32px);
+    max-width: none;
+    max-height: calc(100dvh - 40px);
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 28px;
+    color: #050505;
+    background: #fff;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    animation: guest-in 0.3s cubic-bezier(0.22, 0.9, 0.28, 1);
+    &::backdrop {
+      background: rgb(5 5 5 / 0.55);
+      animation: guest-dim 0.3s;
+    }
+    > div {
+      padding: 26px;
+    }
+    h2 {
+      margin: 0 52px 6px 0;
+      font-size: 26px;
+      line-height: 1.2;
+    }
+    p {
+      color: var(--quiet);
+    }
+    > div > :is(.main, [role="alert"], [role="status"]) {
+      margin-top: 18px;
+    }
+    > div > [role="alert"] {
+      color: #050505;
+    }
+  }
+  .shut {
+    float: right;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -8px -8px 0 0;
+    padding: 0;
+    border-radius: 14px;
+    &:hover {
+      background: #f1f1f1;
+    }
+  }
+  .quiet {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 4px;
+    font-weight: 600;
+  }
+  dl {
+    display: block;
+    margin: 18px 0;
+    padding: 2px 16px;
+    border-radius: 22px;
+    background: #f5f5f5;
+  }
+  dl > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    column-gap: 12px;
+    min-height: 70px;
+    padding: 8px 0;
+    box-sizing: border-box;
+  }
+  dl > div + div {
+    border-top: 1px solid #e2e2e2;
+  }
+  dt {
+    font-size: 13.5px;
+    color: var(--quiet);
+  }
+  dd {
+    grid-column: 1;
+    font-size: 17px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    user-select: all;
+  }
+  dl button {
+    display: inline-flex;
+    grid-area: 1 / 2 / 3 / 3;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 13px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: #fff;
+    &:hover {
+      background: #e8e8e8;
+    }
+  }
+  dialog .note {
+    padding: 14px 16px;
+    border-radius: 18px;
+    font-size: 14.5px;
+    color: #fff;
+    background: #050505;
+  }
+  .mark {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    margin-bottom: 18px;
+    border-radius: 22px;
+    color: #fff;
+    background: #050505;
+  }
+  .mark.waiting {
+    color: #050505;
+    background: #ececec;
+  }
+
+  .receipt {
+    display: block;
+    max-width: 524px;
+  }
+  .receipt h1 {
+    font: 400 15px/1.5 var(--font-body), system-ui, sans-serif;
+    letter-spacing: 0;
+    color: var(--quiet);
+  }
+  .receipt h1 strong {
+    display: block;
+    font-size: 38px;
+    line-height: 1.2;
+    color: #050505;
+  }
+  .receipt .sheet > p {
+    color: var(--quiet);
+  }
+  .receipt dl {
+    margin-bottom: 0;
+  }
+  .receipt .sent-with {
+    margin-top: 22px;
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin-bottom: 6px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .guest {
+    .from > div {
+      height: 66px;
+      padding: 0 16px;
+    }
+    .save {
+      padding: 0;
+    }
+    .save span {
+      display: none;
+    }
+    main {
+      display: block;
+      padding: 6px 16px calc(28px + env(safe-area-inset-bottom));
+    }
+    main:has(.act) {
+      padding-bottom: calc(118px + env(safe-area-inset-bottom));
+    }
+    .pay {
+      position: relative;
+      top: 0;
+      margin-bottom: 18px;
+      padding: 22px 20px;
+    }
+    .rest {
+      gap: 18px;
+    }
+    .sheet {
+      padding: 22px 18px;
+    }
+    .people {
+      grid-template-columns: 1fr 1fr;
+    }
+    .people > :last-child {
+      grid-column: 1 / -1;
+    }
+    .modern .people {
+      margin: -22px -18px 10px;
+      padding: 22px 18px;
+    }
+    /* The main button stays within reach of a thumb. */
+    .act {
+      position: fixed;
+      z-index: 5;
+      inset: auto 0 0;
+      margin: 0;
+      padding: 18px 16px max(20px, env(safe-area-inset-bottom));
+      background: linear-gradient(#f3f3f300, #f3f3f3 26%);
+    }
+    .act .main {
+      &,
+      &:hover {
+        color: #fff;
+        background: #050505;
+      }
+    }
+    dialog {
+      width: 100%;
+      max-height: calc(100dvh - 24px);
+      margin: auto 0 0;
+      border-radius: 28px 28px 0 0;
+      animation: guest-up 0.42s cubic-bezier(0.22, 0.9, 0.28, 1);
+    }
+    dialog > div {
+      padding: 22px 18px max(20px, env(safe-area-inset-bottom));
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guest * {
+    transition: none !important;
+  }
+  .guest dialog,
+  .guest dialog::backdrop {
+    animation: none;
+  }
+}
+
+/* Printers leave colours out, so the page turns into black on white. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  html:has(.guest) {
+    background: #fff;
+  }
+  .guest {
+    min-height: 0;
+    background: #fff;
+    &,
+    .pay,
+    .modern .people {
+      --ink: #050505;
+      --soft-ink: #5c5c5c;
+    }
+    :is(.save, .act, .all, .back, dialog, .paid a, details, .told) {
+      display: none !important;
+    }
+    .from {
+      position: static;
+      background: none;
+    }
+    .from > div,
+    main {
+      max-width: none;
+      padding-inline: 0;
+    }
+    main {
+      display: block;
+      padding-bottom: 0;
+    }
+    .pay {
+      position: static;
+      --brand: #fff;
+      margin-bottom: 14px;
+      padding: 16px 20px;
+      border: 1.5px solid #050505;
+      color: #050505;
+      background: none;
+      break-inside: avoid;
+    }
+    .rest {
+      display: block;
+    }
+    .rest > * {
+      margin-bottom: 14px;
+    }
+    .pay h1 strong {
+      font-size: min(36px, 100cqi / (var(--letters) * 0.6));
+    }
+    :is(.pay, .sheet, .paid) li {
+      padding: 9px 0;
+    }
+    .people {
+      padding-bottom: 14px;
+    }
+    .modern .people {
+      margin: 0;
+      padding: 0 0 14px;
+      color: #050505;
+      background: none;
+    }
+    .sheet,
+    .message,
+    .paid {
+      padding: 6px 0;
+      border-radius: 0;
+    }
+    .people {
+      grid-template-columns: 1fr 1fr auto;
+    }
+    .people > :last-child {
+      grid-column: auto;
+    }
+    .bar i {
+      border: 1px solid #050505;
+      print-color-adjust: exact;
+      background: #fff;
+    }
+    .bar .done {
+      background: #050505;
+    }
+    :is(.mark, .initials) {
+      border: 1.5px solid #050505;
+      color: #050505;
+      background: none;
+    }
+    li,
+    .total {
+      break-inside: avoid;
+    }
+  }
+}

@@ -1,5 +1,8 @@
+import { after } from "next/server";
 import { z } from "zod";
+import { sendQueuedInvoiceEmails } from "@/lib/invoice-notifications";
 import { prisma } from "@/lib/prisma";
+import { addToTeam } from "@/lib/team";
 import { requireVerifiedUser, workspaceAccess, workspaceNotFound } from "@/lib/workspaces";
 import { setWorkspaceMemberSchema } from "@/validations/workspaces";
 
@@ -39,30 +42,8 @@ export async function PUT(request: Request, { params }: WorkspaceContext) {
   }
 
   const { workspaceId } = await params;
-  const { email, role } = result.data;
-
-  return prisma.$transaction(async (tx) => {
-    // The owner is stored on the workspace and cannot be assigned or replaced via membership.
-    const [workspace] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM "Business" WHERE id = ${workspaceId} AND "ownerId" = ${actor.userId} FOR UPDATE
-    `;
-    if (!workspace) return workspaceNotFound();
-
-    const user = await tx.user.findUnique({ where: { email }, select: { id: true, emailVerified: true } });
-    if (!user?.emailVerified) {
-      return Response.json({ message: "A verified Majemu account is required." }, { status: 422 });
-    }
-    if (user.id === actor.userId) {
-      return Response.json({ message: "The workspace owner already has full access." }, { status: 409 });
-    }
-
-    const member = await tx.businessMember.upsert({
-      where: { businessId_userId: { businessId: workspaceId, userId: user.id } },
-      create: { businessId: workspaceId, userId: user.id, role },
-      update: { role },
-      select: { userId: true, role: true },
-    });
-
-    return Response.json({ member });
-  });
+  const { status, ...answer } = await addToTeam(workspaceId, actor.userId, result.data);
+  // Send it now instead of waiting for the next scheduled run, which still retries it if this fails.
+  if (status === 202) after(() => sendQueuedInvoiceEmails(new Date()).catch((error) => console.error("Team invite email", error)));
+  return Response.json(answer, { status });
 }

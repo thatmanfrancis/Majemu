@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ClientForm } from "@/components/dash/clients";
+import { Day } from "@/components/dash/day";
 import { Icon } from "@/components/dash/icons";
 import { Alert, Amount, Area, Choice, Confirm, PageHead, Problem, Text, Toggle, useChange } from "@/components/dash/kit";
 import { Paper, type PaperStyle } from "@/components/dash/paper";
@@ -210,7 +211,7 @@ export function InvoiceEditor({
     };
     const { invoice } = await requestJson<{ invoice: { id: string } }>(`${base}/invoices${saved.current ? `/${saved.current}` : ""}`, {
       method: saved.current ? "PUT" : "POST",
-      body,
+      body: !saved.current && !quote && draft?.type === "QUOTE" ? { ...body, quoteId: draft.id } : body,
     });
     saved.current = invoice.id;
     return invoice.id;
@@ -293,8 +294,8 @@ export function InvoiceEditor({
                   <option value="QUOTE">A quote</option>
                 </Choice>
               )}
-              <Text label="Date" type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} />
-              <Text label={quote ? "Good until" : "Due"} type="date" min={issueDate} value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+              <Day label="Date" required value={issueDate} onChange={(event) => setIssueDate(event.target.value)} />
+              <Day label={quote ? "Good until" : "Due"} min={issueDate} value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
             </div>
           </section>
 
@@ -442,7 +443,7 @@ export function InvoiceEditor({
                     value={one.percent}
                     onChange={(event) => setPart(one.key, { percent: event.target.value.trim() })}
                   />
-                  <Text label="Due" type="date" value={one.dueDate} onChange={(event) => setPart(one.key, { dueDate: event.target.value })} />
+                  <Day label="Due" value={one.dueDate} onChange={(event) => setPart(one.key, { dueDate: event.target.value })} />
                 </div>
                 <Toggle
                   label="Wait for me to release it"

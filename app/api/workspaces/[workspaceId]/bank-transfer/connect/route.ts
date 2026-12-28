@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { sameBank } from "@/lib/banks";
 import { linkMonoAccount, readMonoAccount } from "@/lib/mono";
 import { prisma } from "@/lib/prisma";
 import { requireVerifiedUser, workspaceAccess, workspaceNotFound } from "@/lib/workspaces";
@@ -52,7 +53,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ wor
       return Response.json({ connected: false, pending: true, message: "Bank details aren’t ready. Check the connection again shortly." }, { status: 202 });
     }
     if (existingBank.success && (
-      account.account_number !== existingBank.data.accountNumber || account.institution.bank_code !== existingBank.data.bankCode
+      account.account_number !== existingBank.data.accountNumber || !sameBank(account.institution.bank_code, existingBank.data.bankCode)
     )) {
       return Response.json({ message: "The linked bank must match the workspace receiving account. Review your bank details." }, { status: 409 });
     }

@@ -17,23 +17,42 @@ export function TurningObject({ name, alt, sizes }: Props) {
   const { width, height, frame } = objects[name];
 
   useEffect(() => {
-    const element = holder.current, surface = canvas.current, context = surface?.getContext("2d");
-    const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+    const element = holder.current,
+      surface = canvas.current,
+      context = surface?.getContext("2d");
+    const { connection } = navigator as Navigator & {
+      connection?: { saveData?: boolean };
+    };
     if (!element || !surface || !context || connection?.saveData) return;
-    if (!matchMedia("(min-width: 821px) and (prefers-reduced-motion: no-preference)").matches) return;
+    if (
+      !matchMedia(
+        "(min-width: 821px) and (prefers-reduced-motion: no-preference)",
+      ).matches
+    )
+      return;
 
-    let stopped = false, asked = false, request = 0, shown = 0;
+    let stopped = false,
+      asked = false,
+      request = 0,
+      shown = 0;
     let frames: HTMLImageElement[] = [];
 
     const draw = () => {
       request = 0;
       const { bottom } = element.getBoundingClientRect();
-      const progress = Math.min(1, Math.max(0, scrollY / Math.max(1, bottom + scrollY - 80)));
+      const progress = Math.min(
+        1,
+        Math.max(0, scrollY / Math.max(1, bottom + scrollY - 80)),
+      );
       // Frames blend while it moves, but it always comes to rest on a whole one so the edges stay sharp.
       const target = Math.round(progress * (frames.length - 1));
       // A short lag gives the object some weight.
-      shown = Math.abs(target - shown) < 0.01 ? target : shown + (target - shown) * 0.16;
-      const index = Math.floor(shown), blend = shown - index;
+      shown =
+        Math.abs(target - shown) < 0.01
+          ? target
+          : shown + (target - shown) * 0.16;
+      const index = Math.floor(shown),
+        blend = shown - index;
       context.globalAlpha = 1;
       context.clearRect(0, 0, surface.width, surface.height);
       context.drawImage(frames[index], 0, 0);
@@ -80,13 +99,24 @@ export function TurningObject({ name, alt, sizes }: Props) {
 
   return (
     <div ref={holder} className="object">
-      <Image src={`/objects/${name}.webp`} alt={alt} width={width} height={height} sizes={sizes} priority />
+      <Image
+        src={`/objects/${name}.webp`}
+        alt={alt}
+        width={width}
+        height={height}
+        sizes={sizes}
+        priority
+      />
       <canvas
         ref={canvas}
         width={frame.width}
         height={frame.height}
         aria-hidden="true"
-        style={{ left: `${frame.left}%`, top: `${frame.top}%`, width: `${frame.across}%` }}
+        style={{
+          left: `${frame.left}%`,
+          top: `${frame.top}%`,
+          width: `${frame.across}%`,
+        }}
       />
     </div>
   );

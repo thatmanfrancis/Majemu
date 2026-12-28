@@ -1,24 +1,22 @@
+import type { ReactNode } from "react";
+
 const shapes = {
-  home: "M3 11 12 4l9 7v9h-6v-6H9v6H3z",
-  invoice: "M6 3h9l4 4v14H6zM9 11h7M9 15h7",
-  quote: "M4 5h16v11H11l-5 4v-4H4z",
-  repeat: "M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5",
-  money: "M3 6h18v12H3zM12 9.5v5M9.5 12h5",
-  expense: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
-  person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.5-6 8-6s8 2 8 6",
-  item: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
-  settings: "M4 7h10M18 7h2M4 17h2M10 17h10M14 4.5h4v5h-4zM6 14.5h4v5H6z",
   plus: "M12 5v14M5 12h14",
-  more: "M4 7h16M4 12h16M4 17h16",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
   down: "M7 10l5 5 5-5",
   close: "M6 6l12 12M18 6 6 18",
   open: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   back: "M15 5l-7 7 7 7",
+  next: "M9 5l7 7-7 7",
   check: "M5 12.5l4.5 4.5L19 7.5",
   clip: "M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.4 3.4 0 0 1 5 5l-8.500 8.500a1.700 1.700 0 0 1-2.500-2.500L15 7",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5",
   install: "M12 3v12M7 10.5l5 5 5-5M4 20h16",
+  mail: "M3.5 6h17v12.5h-17zM4 6.5l8 6.5 8-6.5",
+  chat: "M4 5h16v11.5h-8.5L7 20v-3.5H4zM8 9.5h8M8 12.5h5",
+  send: "M20.5 3.5 10 14M20.5 3.5 14 20.5l-4-6.5-6.5-4z",
+  day: "M4 6h16v14H4zM4 10.5h16M8.5 3.5V7M15.5 3.5V7",
+  clock: "M12 7.5V12l3 2M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z",
   sidebar: "M3 5h18v14H3zM9 5v14",
 };
 export type IconName = keyof typeof shapes;
@@ -30,3 +28,63 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     </svg>
   );
 }
+
+/** The icons for places in the app: a lightly shaded shape, and the lines on top of it. The shape turns solid where the person is. */
+const glyphs = {
+  home: {
+    body: <><path d="M4 10.9c0-.9.4-1.7 1.1-2.2l5.2-4.1a2.8 2.8 0 0 1 3.4 0l5.2 4.1c.7.5 1.1 1.3 1.1 2.2v6.6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/></>,
+    detail: <path d="M9.2 15.6c1.7 1.3 3.9 1.3 5.6 0"/>,
+  },
+  invoice: {
+    body: <><path d="M5 6.2a3 3 0 0 1 3-3h5.8c.8 0 1.6.3 2.1.9l2.2 2.2c.6.5.9 1.3.9 2.1v9.4a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/></>,
+    detail: <path d="M8.9 9h3.2M8.9 12.7h6.2M8.9 16.3h6.2"/>,
+  },
+  money: {
+    body: <><path d="M3.2 8.5a3 3 0 0 1 3-3h11.6a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6.2a3 3 0 0 1-3-3z"/></>,
+    detail: <path d="M20.5 10.4h-3.9a2.1 2.1 0 0 0 0 4.2h3.9M7 9.2h4"/>,
+  },
+  more: {
+    body: <><rect x="3.7" y="3.7" width="7" height="7" rx="2.4"/><rect x="13.3" y="3.7" width="7" height="7" rx="2.4"/><rect x="3.7" y="13.3" width="7" height="7" rx="2.4"/><circle cx="16.8" cy="16.8" r="3.5"/></>,
+  },
+  quote: {
+    body: <><path d="M3.5 8a3.5 3.5 0 0 1 3.5-3.5h10A3.5 3.5 0 0 1 20.5 8v5.4a3.5 3.5 0 0 1-3.5 3.5h-4.2l-4 3.2c-.7.5-1.6.1-1.6-.8v-2.4H7a3.5 3.5 0 0 1-3.5-3.5z"/></>,
+    detail: <path d="M8.3 9.1h7.4M8.3 12.5h4.2"/>,
+  },
+  repeat: {
+    body: <><path d="M3.7 8.5a3 3 0 0 1 3-3h10.6a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6.7a3 3 0 0 1-3-3z"/></>,
+    detail: <path d="M8 3.4v3.8M16 3.4v3.8M9 14l2.2 2.1 3.9-4"/>,
+  },
+  expense: {
+    body: <><path d="M5.3 10.3A2.5 2.5 0 0 1 7.8 8h8.4a2.5 2.5 0 0 1 2.5 2.3l.7 7.3a2.7 2.7 0 0 1-2.7 2.9H7.3a2.7 2.7 0 0 1-2.7-2.9z"/></>,
+    detail: <path d="M8.7 11.3V7a3.3 3.3 0 0 1 6.6 0v4.3"/>,
+  },
+  person: {
+    body: <><circle cx="12" cy="8" r="4.2"/><path d="M4.3 18.6c.7-2.9 3.6-4.4 7.7-4.4s7 1.5 7.7 4.4c.3 1.1-.6 1.9-1.7 1.9H6c-1.1 0-2-.8-1.7-1.9z"/></>,
+  },
+  item: {
+    body: <><path d="M10.6 3.7a2.8 2.8 0 0 1 2.8 0l5 2.9c.9.5 1.4 1.4 1.4 2.4v6c0 1-.5 1.9-1.4 2.4l-5 2.9a2.8 2.8 0 0 1-2.8 0l-5-2.9A2.8 2.8 0 0 1 4.2 15V9c0-1 .5-1.9 1.4-2.4z"/></>,
+    detail: <path d="M5 7.8l7 4.2 7-4.2M12 12v8.2"/>,
+  },
+  settings: {
+    body: <><circle cx="15.5" cy="7.5" r="3"/><circle cx="8.5" cy="16.5" r="3"/></>,
+    detail: <path className="edge" d="M3.8 7.5h8.5M18.7 7.5h1.5M3.8 16.5h1.5M11.7 16.5h8.5"/>,
+  },
+} satisfies Record<string, { body: ReactNode; detail?: ReactNode }>;
+export type GlyphName = keyof typeof glyphs;
+
+export function Glyph({ name, size = 23 }: { name: GlyphName; size?: number }) {
+  const { body, detail }: { body: ReactNode; detail?: ReactNode } = glyphs[name];
+  return (
+    <svg className="glyph" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <g className="body">{body}</g>
+      <g className="detail">{detail}</g>
+    </svg>
+  );
+}
+
+/** A glyph on a small tile, in front of a row. dash.css shows it on a phone only, except in a menu. */
+export const Token = ({ name, dark }: { name: GlyphName; dark?: boolean }) => (
+  <span className={dark ? "token dark" : "token"}>
+    <Glyph name={name} />
+  </span>
+);

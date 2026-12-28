@@ -7,8 +7,9 @@ if (!databaseUrl) throw new Error("Set TEST_DATABASE_URL to a disposable, migrat
 process.env.DATABASE_URL = databaseUrl;
 
 const { prisma } = await import("@/lib/prisma");
-const { getMonthlyFlow, getSpending } = await import("@/lib/financial-overview");
-const { getHome, getInvoiceFigures } = await import("@/lib/dash/data");
+const { currentFinancialMonth, getMonthlyFlow, getSpending } = await import("@/lib/financial-overview");
+const { countNeeds, getClients, getHome, getInvoiceFigures } = await import("@/lib/dash/data");
+const { moveBetween } = await import("@/components/dash/places");
 const { lagosToday } = await import("@/lib/recurring-invoices");
 
 after(() => prisma.$disconnect());
@@ -81,6 +82,23 @@ test("what is owed is split into late, the next 7 days and later, part by part",
   const { owed } = await getHome(business.id, user.id, "2026-03", "NGN");
   assert.deepEqual([owed.total, owed.late, owed.soon, owed.later], [45_000n, 10_000n, 5_000n, 30_000n]);
   assert.deepEqual(owed.clients.map(({ name, amount, late, days }) => [name, amount, late, days]), [["Zuma", 30_000n, 0n, 0], ["Bello", 15_000n, 10_000n, 3]]);
+
+  // The number beside Home is the length of the list on it: two late invoices and one draft.
+  await invoice(zuma, 1_000n, { status: "DRAFT", dueDate: inDays(-20) });
+  const { transfers, late, drafts } = await getHome(business.id, user.id, "2026-03", "NGN");
+  assert.equal(await countNeeds(business.id), 3);
+  assert.equal(transfers.length + late.length + drafts.length, 3);
+});
+
+test("pages slide the way the person is going", () => {
+  const order = ["/desk", "/desk/invoices", "/desk/money", "/desk/quotes", "/desk/clients"];
+  const move = (from: string, to: string) => moveBetween(from, to, order);
+  assert.equal(move("/desk", "/desk/money"), "right");
+  assert.equal(move("/desk/money", "/desk/invoices"), "left");
+  assert.equal(move("/desk", "/desk/invoices/abc"), "in");
+  assert.equal(move("/desk/invoices/abc", "/desk/invoices"), "out");
+  assert.equal(move("/desk/money", "/desk/clients"), "right");
+  assert.equal(move("/desk/clients", "/desk"), "left");
 });
 
 test("how fast clients pay counts Lagos days from sending, and compares with the last due date", async () => {
@@ -103,4 +121,34 @@ test("how fast clients pay counts Lagos days from sending, and compares with the
   const { owed, speed } = await getInvoiceFigures(business.id, "NGN");
   assert.deepEqual(owed, { total: 4_000n, late: 4_000n, soon: 0n, later: 0n });
   assert.deepEqual(speed, { paid: 5, days: 14, onTime: 2, week: 1, longer: 1 });
+});
+
+test("clients show what they paid by Lagos year, less refunds, what they owe and how soon they pay", async () => {
+  const { business, client, invoice, pay } = await setup();
+  const year = Number(currentFinancialMonth().slice(0, 4));
+  const ada = await client("Ada");
+  const bello = await client("Bello");
+  await client("Chidi");
+  const settled = await invoice(ada, 9_000n, {
+    status: "PAID", amountPaid: 9_000n, balance: 0n, sentAt: new Date("2026-03-01T09:00:00Z"), paidAt: new Date("2026-03-05T09:00:00Z"),
+  });
+  // Half past midnight on 1 January in Lagos is still last year in UTC.
+  const first = await pay(settled.id, 6_000n, `${year - 1}-12-31T23:30:00Z`);
+  await pay(settled.id, 3_000n, `${year - 1}-06-01T09:00:00Z`);
+  await pay(settled.id, 5_000n, `${year}-01-02T09:00:00Z`, "USD");
+  await prisma.paymentRefund.create({ data: { paymentId: first.id, amount: 1_000n, status: "SUCCEEDED", completedAt: new Date(`${year}-01-03T09:00:00Z`) } as never });
+  await invoice(bello, 4_000n, { dueDate: inDays(-2) });
+  await invoice(bello, 2_000n, { dueDate: inDays(5) });
+
+  const { clients, owed } = await getClients(business.id, "NGN", true);
+  assert.equal(owed, 6_000n);
+  assert.deepEqual(clients.map(({ name, billed, owes, late, days, paid }) => [name, billed, owes, late, days, paid.this, paid.last, paid.all]), [
+    ["Ada", true, 0n, 0, 4, 5_000n, 3_000n, 8_000n],
+    ["Bello", true, 6_000n, 2, null, 0n, 0n, 0n],
+    ["Chidi", false, 0n, 0, null, 0n, 0n, 0n],
+  ]);
+  // Staff see who owes, but not what came in.
+  const { clients: seen } = await getClients(business.id, "NGN", false);
+  assert.ok(seen.every(({ paid, days }) => paid.all === 0n && days === null));
+  assert.equal(seen[1].owes, 6_000n);
 });

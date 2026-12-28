@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { BankPick } from "@/components/dash/bank-pick";
 import { Alert, Confirm, PageHead, Text, useChange } from "@/components/dash/kit";
+import { banks } from "@/lib/banks";
 import { requestJson } from "@/lib/client-api";
 
 type Details = { bankName: string; bankCode: string; accountNumber: string; accountName: string };
@@ -39,6 +41,9 @@ export function Bank({
   const { busy, problem, run, setProblem } = useChange();
   const [opening, setOpening] = useState(false);
   const [asking, setAsking] = useState<Details | "off">();
+  const [picked, setPicked] = useState({ name: bank?.bankName ?? "", code: bank?.bankCode ?? "" });
+  // An account saved before there was a list can hold a name that isn't on it.
+  const [typing, setTyping] = useState(Boolean(bank) && !banks.some(({ name }) => name === bank?.bankName));
 
   const put = async (details: Details | null) => {
     const saved = await run(async () => {
@@ -49,7 +54,8 @@ export function Bank({
   };
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const details = Object.fromEntries([...new FormData(event.currentTarget)].map(([name, value]) => [name, String(value).trim()])) as Details;
+    const typed = Object.fromEntries([...new FormData(event.currentTarget)].map(([name, value]) => [name, String(value).trim()])) as Partial<Details>;
+    const details = { bankName: picked.name, bankCode: picked.code, ...typed } as Details;
     setProblem("");
     if (connected || pending) setAsking(details);
     else void put(details);
@@ -93,25 +99,43 @@ export function Bank({
             </button>
           )}
         </div>
-        <form onSubmit={save} key={JSON.stringify(bank)}>
+        <form onSubmit={save}>
           <div className="stack">
             <div className="fields">
-              <Text wide label="Bank name" name="bankName" required maxLength={100} placeholder="Zenith Bank" defaultValue={bank?.bankName} />
+              {typing ? (
+                <>
+                  <Text label="Bank name" name="bankName" required maxLength={100} placeholder="Zenith Bank" defaultValue={picked.name} />
+                  <Text
+                    label="Bank code"
+                    name="bankCode"
+                    inputMode="numeric"
+                    required
+                    pattern="[0-9]{3,6}"
+                    title="3 to 6 numbers"
+                    placeholder="057"
+                    defaultValue={picked.code}
+                  />
+                  <button type="button" className="link wide" onClick={() => (setTyping(false), setPicked({ name: "", code: "" }))}>
+                    Pick from the list instead
+                  </button>
+                </>
+              ) : (
+                <BankPick
+                  name={picked.name}
+                  onPick={(one) => {
+                    setPicked({ name: one?.name ?? "", code: one?.code ?? "" });
+                    setTyping(!one);
+                  }}
+                />
+              )}
               <Text
-                label="Bank code"
-                name="bankCode"
-                inputMode="numeric"
-                required
-                pattern="[0-9]{3,6}"
-                title="3 to 6 numbers"
-                placeholder="057"
-                defaultValue={bank?.bankCode}
-              />
-              <Text
+                wide
                 label="Account number"
                 name="accountNumber"
                 inputMode="numeric"
                 required
+                maxLength={10}
+                autoComplete="off"
                 pattern="[0-9]{10}"
                 title="10 numbers"
                 placeholder="2012345678"

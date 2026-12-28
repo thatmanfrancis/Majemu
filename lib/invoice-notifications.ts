@@ -1,6 +1,10 @@
 import "server-only";
 import { sendEmail } from "@/lib/email";
+import { money, showDay } from "@/lib/dash/display";
+import { publicInvoicePath } from "@/lib/invoice-sharing";
 import { prisma } from "@/lib/prisma";
+import { workspaceAccess } from "@/lib/workspaces";
+import { issuedInvoiceSchema } from "@/validations/issued-invoices";
 
 const maxAttempts = 5;
 const leaseMs = 120_000;
@@ -54,12 +58,76 @@ export async function queueDueReminders(now: Date) {
   return queued;
 }
 
+const minutes = 60_000;
+/** Enough for a busy day, and too few to be any use to a spammer. */
+const emailsADay = 50;
+
+/** Queues an email to the client with the link to a shared invoice or quote. A client without an address gets the one given here. */
+export async function emailInvoice(workspaceId: string, invoiceId: string, userId: string, email?: string) {
+  return prisma.$transaction(async (tx) => {
+    // One at a time for each business, so that two taps can't send two emails or pass the limit.
+    await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${workspaceId} FOR UPDATE`;
+    const workspace = await tx.business.findFirst({ where: { id: workspaceId, ...workspaceAccess(userId, "manage") }, select: { id: true } });
+    const invoice = workspace && await tx.invoice.findFirst({
+      where: { id: invoiceId, businessId: workspaceId },
+      select: {
+        id: true, status: true, sentAt: true, publicToken: true, balance: true, message: true, issuedSnapshot: true,
+        client: { select: { id: true, email: true } },
+      },
+    });
+    if (!invoice) return { status: 404, message: "Invoice not found." } as const;
+    const snapshot = issuedInvoiceSchema.safeParse(invoice.issuedSnapshot);
+    if (!invoice.sentAt || invoice.status === "VOID" || !snapshot.success) return { status: 409, message: "Share it first, then send the link." } as const;
+
+    const recipient = invoice.client.email ?? email;
+    if (!recipient) return { status: 422, message: "Add an email address for this client." } as const;
+    const askedAt = new Date();
+    const since = (milliseconds: number) => ({ gt: new Date(askedAt.getTime() - milliseconds).toISOString() });
+    const asked = { businessId: workspaceId, event: "invoice_sent" };
+    const recent = await tx.notification.findFirst({
+      where: { ...asked, invoiceId, status: { not: "FAILED" }, payload: { path: ["askedAt"], ...since(10 * minutes) } },
+      select: { id: true },
+    });
+    if (recent) return { status: 409, message: "You just emailed this one. Give it a few minutes before you send it again." } as const;
+    const today = await tx.notification.count({ where: { ...asked, payload: { path: ["askedAt"], ...since(24 * 60 * minutes) } } });
+    if (today >= emailsADay) return { status: 429, message: "That’s a lot of emails for one day. Send this one by WhatsApp, or try again tomorrow." } as const;
+
+    if (!invoice.client.email) await tx.client.update({ where: { id: invoice.client.id }, data: { email: recipient } });
+    const { number, type, seller, client, currency, total, dueDate } = snapshot.data;
+    const quote = type === "QUOTE";
+    const paid = invoice.status === "PAID";
+    await tx.notification.create({ data: {
+      businessId: workspaceId, invoiceId, channel: "EMAIL", recipient, event: "invoice_sent", nextAttemptAt: askedAt,
+      payload: {
+        number, askedAt: askedAt.toISOString(),
+        publicPath: publicInvoicePath(invoice.publicToken),
+        subject: quote ? `Your price from ${seller.name}` : `Invoice ${number} from ${seller.name}`,
+        lines: [
+          `Hello ${client.name},`,
+          quote
+            ? `${seller.name} sent you a price of ${money(total, currency)}${dueDate ? `, good until ${showDay(dueDate, true)}` : ""}.`
+            : paid
+              ? `Your invoice from ${seller.name} is paid in full.`
+              : `${seller.name} sent you an invoice with ${money(invoice.balance, currency)} to pay${dueDate ? `. It’s due ${showDay(dueDate, true)}` : ""}.`,
+          ...(invoice.message ? [`“${invoice.message}”`] : []),
+          quote ? "See it and say yes here:" : paid ? "See it and your receipts here:" : "See it and pay here:",
+        ],
+      },
+    } });
+    return { status: 202, recipient } as const;
+  });
+}
+
 function minorMoney(value: string, currency: string) {
   const amount = BigInt(value);
   return `${currency} ${amount / 100n}.${(amount % 100n).toString().padStart(2, "0")}`;
 }
 
 function buildEmail(event: string, payload: unknown, origin: string) {
+  if (event === "team_invite") {
+    const { subject, lines } = payload as { subject: string; lines: string[] };
+    return { subject: subject.replace(/\s+/g, " "), text: [...lines, new URL("/desk/begin", origin)].join("\n\n") };
+  }
   if (!payload || typeof payload !== "object" || !("number" in payload) || typeof payload.number !== "string") {
     throw new Error("Missing invoice number");
   }
@@ -68,6 +136,21 @@ function buildEmail(event: string, payload: unknown, origin: string) {
     subject: `Invoice ${number} opened`,
     text: `Someone opened the shared link for invoice ${number}.`,
   };
+  if (event === "invoice_sent" && "publicPath" in payload && typeof payload.publicPath === "string" &&
+      "subject" in payload && typeof payload.subject === "string" && "lines" in payload && Array.isArray(payload.lines)) {
+    return {
+      // A name can hold a line break, which a subject can't.
+      subject: payload.subject.replace(/\s+/g, " "),
+      text: [...payload.lines, new URL(payload.publicPath.replace("/api/public/invoices/", "/invoice/"), origin)].join("\n\n"),
+    };
+  }
+  if (event === "quote_accepted" && "client" in payload && typeof payload.client === "string" &&
+      "deskPath" in payload && typeof payload.deskPath === "string") {
+    return {
+      subject: `${payload.client} said yes to quote ${number}`,
+      text: `${payload.client} said yes to the price on quote ${number}.\nTurn it into an invoice: ${new URL(payload.deskPath, origin)}`,
+    };
+  }
   if (event === "payment_receipt" && "receiptPath" in payload && typeof payload.receiptPath === "string" &&
       "amount" in payload && typeof payload.amount === "string" &&
       "balance" in payload && typeof payload.balance === "string" &&

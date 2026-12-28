@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { Clients } from "@/components/dash/clients";
+import { getClients } from "@/lib/dash/data";
 import { openBusiness } from "@/lib/dash/session";
-import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = { title: "Clients" };
 
 export default async function ClientsPage({ searchParams }: PageProps<"/desk/clients">) {
   const { business, base, canManage } = await openBusiness();
-  const clients = await prisma.client.findMany({ where: { businessId: business.id }, orderBy: [{ name: "asc" }, { id: "asc" }] });
-  return <Clients clients={clients} base={base} canManage={canManage} adding={canManage && (await searchParams).add === "1"} />;
+  const [{ clients, owed }, { add }] = await Promise.all([getClients(business.id, business.currency, canManage), searchParams]);
+  const adding = canManage && add === "1";
+  return <Clients key={String(adding)} clients={clients} owed={owed} currency={business.currency} base={base} canManage={canManage} adding={adding} />;
 }

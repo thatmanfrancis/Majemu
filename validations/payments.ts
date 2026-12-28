@@ -22,3 +22,11 @@ export const transferReviewSchema = z.strictObject({
   samePayment: z.boolean(),
 });
 
+export const manualRefundSchema = z.strictObject({
+  requestId: z.uuidv4(),
+  paymentId: z.string().min(1).max(128),
+  amount: minorUnitsSchema.refine((amount) => amount !== "0", "Enter the amount you sent back."),
+  refundedAt: z.iso.datetime({ offset: true }).optional(),
+  reason: z.string().trim().min(1).max(200).optional(),
+});
+export type ManualRefund = z.infer<typeof manualRefundSchema>;

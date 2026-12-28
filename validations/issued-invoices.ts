@@ -6,6 +6,9 @@ export const invoiceMessageSchema = z.strictObject({
   message: z.string().trim().max(500).transform((value) => value || null).nullable(),
 });
 
+/** The address is only needed when the client has none yet. */
+export const emailInvoiceSchema = z.strictObject({ email: z.string().trim().toLowerCase().pipe(z.email("Enter an email address like name@business.com.").max(254)).optional() });
+
 export const issuedInvoiceSchema = z.object({
   version: z.literal(1),
   number: z.string(),

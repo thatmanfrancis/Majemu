@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { Ages, Bar } from "@/components/dash/ages";
+import { Ages, Bar, Ranks } from "@/components/dash/ages";
 import { Flow } from "@/components/dash/flow";
+import { Token } from "@/components/dash/icons";
 import { BigAmount, PageHead, Picture } from "@/components/dash/kit";
 import { getHome } from "@/lib/dash/data";
-import { money, monthName, showDay, showMoment, showTime, today, count } from "@/lib/dash/display";
+import { categoryPath, money, monthName, showDay, showMoment, showTime, today, count } from "@/lib/dash/display";
 import { openBusiness } from "@/lib/dash/session";
 import { currentFinancialMonth } from "@/lib/financial-overview";
 
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "Home" };
 export default async function Home() {
   const { user, business, canManage } = await openBusiness();
   if (!canManage) redirect("/desk/invoices");
-  const { flow, spending, owed, transfers, late, drafts, reminders, monthly, events } = await getHome(business.id, user.id, currentFinancialMonth(), business.currency);
+  const { flow, spending, owed, transfers, late, agreed, drafts, reminders, monthly, events } = await getHome(business.id, user.id, currentFinancialMonth(), business.currency);
   const { currency } = business;
 
   const hour = new Date(Date.now() + 60 * 60_000).getUTCHours();
@@ -23,14 +24,25 @@ export default async function Home() {
   const needs = [
     ...transfers.map(({ id, invoiceId, client, amount, held }) => ({
       key: id,
+      first: true,
       status: "Transfer to check",
       amount,
       text: held ? `From ${client}, maybe recorded already` : `${client} says it’s sent`,
       href: `/desk/invoices/${invoiceId}`,
       action: "Check it",
     })),
+    ...agreed.map(({ id, client, total }) => ({
+      key: id,
+      first: false,
+      status: "Said yes",
+      amount: total,
+      text: `${client.name} agreed to your quote`,
+      href: `/desk/invoices/new?from=${id}`,
+      action: "Invoice it",
+    })),
     ...late.map(({ id, client, amount, due, days }) => ({
       key: id,
+      first: false,
       status: `${count(days, "day")} late`,
       amount,
       text: `${client}, due ${showDay(due, true)}`,
@@ -39,6 +51,7 @@ export default async function Home() {
     })),
     ...drafts.map(({ id, type, client, total }) => ({
       key: id,
+      first: false,
       status: "Draft",
       amount: total,
       text: `${type === "QUOTE" ? "Quote" : "Invoice"} for ${client.name}`,
@@ -69,7 +82,6 @@ export default async function Home() {
   const date = today();
   const show = (amount: string | bigint) => money(amount, currency);
   const spent = spending.reduce((sum, { amount }) => sum + BigInt(amount), 0n);
-  const costs = spending.length > 4 ? [...spending.slice(0, 3), { category: "Everything else", amount: spending.slice(3).reduce((sum, { amount }) => sum + BigInt(amount), 0n) }] : spending;
   const moved = flow.some(({ moneyIn, moneyOut }) => moneyIn !== "0" || moneyOut !== "0");
   const more = needs.length - shownNeeds;
 
@@ -80,7 +92,7 @@ export default async function Home() {
         lead={`${names[new Date(date).getUTCDay()]} ${showDay(date, true)}. ${needs.length ? `${count(needs.length, "thing needs", "things need")} you today.` : "Nothing needs you today."}`}
       />
 
-      <div className="pair">
+      <div className="pair home">
         {owed.total > 0n ? (
           <section className="panel black owed">
             <Picture name="coins" priority />
@@ -107,12 +119,12 @@ export default async function Home() {
             </div>
           </section>
         )}
-        <section className="panel">
+        <section className="panel needs">
           <h2>Needs you</h2>
           {needs.length ? (
             <ul className="rows">
-              {needs.slice(0, shownNeeds).map(({ key, status, amount, text, href, action }) => (
-                <li key={key}>
+              {needs.slice(0, shownNeeds).map(({ key, first, status, amount, text, href, action }) => (
+                <li key={key} className={first ? "first" : undefined}>
                   <span>
                     <b>{show(amount)}</b>
                     <small className="strong">{status}</small>
@@ -136,7 +148,7 @@ export default async function Home() {
       </div>
 
       {(moved || owed.clients.length > 0) && (
-        <div className="pair">
+        <div className="pair home">
           {moved ? (
             <Flow months={flow} currency={currency} />
           ) : (
@@ -174,7 +186,7 @@ export default async function Home() {
         </div>
       )}
 
-      <div className="pair">
+      <div className="pair home">
         <section className="panel black">
           <div>
             <h2>Majemu is on it</h2>
@@ -204,22 +216,14 @@ export default async function Home() {
             </div>
             <p className="soft">{spent ? `${show(spent)} spent in ${monthName(date)}` : `Nothing spent in ${monthName(date)} yet.`}</p>
           </div>
-          {costs.length > 0 && (
-            <ul className="ranks">
-              {costs.map(({ category, amount }) => (
-                <li key={category}>
-                  <b title={category}>{category}</b>
-                  <b className="number">{show(amount)}</b>
-                  <Bar amount={BigInt(amount)} most={costs.reduce((most, one) => (BigInt(one.amount) > most ? BigInt(one.amount) : most), 0n)} />
-                </li>
-              ))}
-            </ul>
+          {spending.length > 0 && (
+            <Ranks rows={spending.map(({ category, amount }) => ({ name: category, amount, href: categoryPath(category) }))} currency={currency} />
           )}
         </section>
       </div>
 
       {events.length > 0 && (
-        <section className="panel">
+        <section className="panel happened">
           <h2>What just happened</h2>
           <ul className="rows full">
             {events.map(({ id, type, createdAt, invoice, amount }) => {
@@ -228,16 +232,18 @@ export default async function Home() {
               const title = {
                 CREATED: "",
                 SENT: `You shared ${what === "quote" ? "a quote" : "an invoice"} with ${who}`,
+                QUOTE_ACCEPTED: `${who} said yes to your quote`,
                 VIEWED: `${who} opened your ${what}`,
                 TRANSFER_REPORTED: `${who} said they sent ${amount ? money(amount, invoice.currency) : "a transfer"}`,
                 PART_PAID: `${who} paid ${amount ? money(amount, invoice.currency) : "part of an invoice"}`,
                 PAID: amount ? `${who} paid ${money(amount, invoice.currency)}` : `${who} paid in full`,
                 REMINDER: `Reminder sent to ${who}`,
                 INSTALLMENT_RELEASED: `You released a part for ${who}`,
-                REFUNDED: `Refund to ${who}`,
+                REFUNDED: `You sent ${amount ? money(amount, invoice.currency) : "money"} back to ${who}`,
               }[type];
+              const paid = type === "TRANSFER_REPORTED" || type === "PART_PAID" || type === "PAID";
               return (
-                <Row key={id} title={<Link href={`/desk/invoices/${invoice.id}`}>{title}</Link>} text={invoice.number}>
+                <Row key={id} token={<Token dark={paid || type === "QUOTE_ACCEPTED"} name={paid || type === "REFUNDED" ? "money" : invoice.type === "QUOTE" ? "quote" : "invoice"} />} title={<Link href={`/desk/invoices/${invoice.id}`}>{title}</Link>} text={invoice.number}>
                   <small>{showMoment(createdAt)}</small>
                 </Row>
               );
@@ -249,8 +255,9 @@ export default async function Home() {
   );
 }
 
-const Row = ({ title, text, children }: { title: ReactNode; text: string; children: ReactNode }) => (
+const Row = ({ title, text, token, children }: { title: ReactNode; text: string; token?: ReactNode; children: ReactNode }) => (
   <li>
+    {token}
     <span>
       <b title={typeof title === "string" ? title : undefined}>{title}</b>
       <small title={text}>{text}</small>

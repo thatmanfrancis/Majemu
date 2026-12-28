@@ -3,6 +3,7 @@ import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto"
 import { compare } from "bcryptjs";
 import { sendEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
+import { joinInvitedTeams } from "@/lib/team";
 
 const codeLifetimeMs = 10 * 60_000;
 const resendCooldownMs = 60_000;
@@ -81,6 +82,7 @@ export async function verifyEmailCode(email: string, code: string, password: str
 
     await tx.emailVerificationToken.update({ where: { id: verification.id }, data: { consumedAt: verifiedAt } });
     await tx.user.update({ where: { id: user.id }, data: { emailVerified: verifiedAt } });
+    await joinInvitedTeams(tx, user.id, email);
     return true;
   });
 }

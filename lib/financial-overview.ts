@@ -114,6 +114,24 @@ export async function getMonthlyFlow(businessId: string, userId: string, from: s
   }, { isolationLevel: "RepeatableRead" });
 }
 
+/** What each client has paid in each year, less what was sent back to them. The page checks who may see it. */
+export const getPaidByClient = (businessId: string, currency: string) =>
+  prisma.$queryRaw<{ clientId: string; year: number; amount: string }[]>`
+    WITH paid AS (
+      SELECT i."clientId", p."paidAt" AS at, p.amount
+      FROM "Payment" p JOIN "Invoice" i ON i.id = p."invoiceId"
+      WHERE i."businessId" = ${businessId} AND i.type = 'INVOICE' AND p.status = 'SUCCESS' AND p.currency = ${currency}
+        AND p."paidAt" IS NOT NULL
+      UNION ALL
+      SELECT i."clientId", r."completedAt", -r.amount
+      FROM "PaymentRefund" r JOIN "Payment" p ON p.id = r."paymentId" JOIN "Invoice" i ON i.id = p."invoiceId"
+      WHERE i."businessId" = ${businessId} AND i.type = 'INVOICE' AND p.status = 'SUCCESS' AND p.currency = ${currency}
+        AND r.status = 'SUCCEEDED' AND r."completedAt" IS NOT NULL
+    )
+    SELECT "clientId", EXTRACT(YEAR FROM at + interval '1 hour')::int AS year, SUM(amount)::numeric(40, 0)::text AS amount
+    FROM paid GROUP BY 1, 2
+  `;
+
 /** What was spent in a month, by category, most first. Categories are typed by hand, so capitals don't matter. */
 export async function getSpending(businessId: string, userId: string, month: string, currency: string) {
   return prisma.$transaction(async (tx) => {

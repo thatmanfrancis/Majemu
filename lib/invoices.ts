@@ -254,6 +254,9 @@ export async function saveInvoiceDraft(
         items: { createMany: { data: lines } },
         installments: { createMany: { data: installments } },
       };
+      const quote = !invoiceId && draft.type === "INVOICE" && draft.quoteId
+        ? await tx.invoice.findFirst({ where: { id: draft.quoteId, businessId: workspaceId, type: "QUOTE" }, select: { id: true } })
+        : null;
       const invoice = invoiceId
         ? await tx.invoice.update({
             where: { id: invoiceId },
@@ -267,7 +270,7 @@ export async function saveInvoiceDraft(
               businessId: workspaceId,
               number: await nextDocumentNumber(tx, draft.type),
               currency: workspace.currency,
-              events: { create: { type: "CREATED" } },
+              events: { create: { type: "CREATED", metaJson: quote ? { quoteId: quote.id } : undefined } },
             },
             select: invoiceDetails,
           });

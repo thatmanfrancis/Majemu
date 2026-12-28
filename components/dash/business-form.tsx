@@ -1,7 +1,8 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert, Area, Choice, Text, useChange } from "@/components/dash/kit";
+import { LogoPick } from "@/components/dash/logo-pick";
 import { requestJson } from "@/lib/client-api";
 import { chooseBusiness } from "@/lib/dash/actions";
 
@@ -15,14 +16,15 @@ const kinds = [
 /** Creates a business, or changes the one it is given. */
 export function BusinessForm({ business }: { business?: Business }) {
   const { busy, problem, run } = useChange();
+  const [logoUrl, setLogoUrl] = useState(business?.logoUrl ?? null);
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const text = (name: string) => String(data.get(name)).trim() || null;
-    const body = { name: text("name"), address: text("address"), workspaceType: data.get("kind"), taxId: text("taxId"), logoUrl: text("logoUrl") };
+    const body = { name: text("name"), address: text("address"), workspaceType: data.get("kind"), taxId: text("taxId") };
     return run(async () => {
       if (business) {
-        await requestJson(`/api/workspaces/${business.id}`, { method: "PATCH", body });
+        await requestJson(`/api/workspaces/${business.id}`, { method: "PATCH", body: { ...body, ...(logoUrl !== business.logoUrl && { logoUrl }) } });
         return "Saved. New invoices use this.";
       }
       const { workspace } = await requestJson<{ workspace: { id: string } }>("/api/workspaces", { method: "POST", body });
@@ -45,19 +47,6 @@ export function BusinessForm({ business }: { business?: Business }) {
     />
   );
   const taxId = <Text label="Tax ID (optional)" name="taxId" maxLength={100} placeholder="12345678-0001" defaultValue={business?.taxId ?? ""} />;
-  const logo = (
-    <Text
-      label="Logo link (optional)"
-      name="logoUrl"
-      type="url"
-      pattern="https://.+"
-      title="A link that starts with https://"
-      maxLength={2048}
-      placeholder="https://"
-      defaultValue={business?.logoUrl ?? ""}
-    />
-  );
-
   if (business) {
     return (
       <form className="narrow" onSubmit={save}>
@@ -73,7 +62,7 @@ export function BusinessForm({ business }: { business?: Business }) {
             </Choice>
             {taxId}
             {address}
-            {logo}
+            <LogoPick base={`/api/workspaces/${business.id}`} value={logoUrl} onChange={setLogoUrl} />
           </div>
           <Alert>{problem}</Alert>
           <button className="button" disabled={busy}>
@@ -100,10 +89,7 @@ export function BusinessForm({ business }: { business?: Business }) {
       </fieldset>
       {name}
       {address}
-      <div className="fields one">
-        {taxId}
-        {logo}
-      </div>
+      {taxId}
       <Alert>{problem}</Alert>
       <button className="button" disabled={busy}>
         Create business

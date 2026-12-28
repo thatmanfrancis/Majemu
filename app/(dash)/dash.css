@@ -27,6 +27,129 @@
   }
 }
 
+@keyframes dash-rise {
+  from {
+    translate: 0 14px;
+    opacity: 0;
+  }
+}
+@keyframes dash-pop {
+  from {
+    scale: 0.8;
+  }
+  55% {
+    scale: 1.14;
+  }
+}
+@keyframes dash-grow {
+  from {
+    scale: 1 0;
+  }
+}
+@keyframes dash-wide {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes dash-leave {
+  to {
+    translate: var(--to, 0);
+    opacity: var(--fade, 0);
+  }
+}
+@keyframes dash-arrive {
+  from {
+    translate: var(--from, 0 8px);
+    opacity: var(--fade, 0);
+  }
+}
+
+/* Moving between pages. The shell writes which way in data-move. A browser that can't do this just shows the next page. */
+html:has(.dash) {
+  &::view-transition {
+    pointer-events: none;
+  }
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation: none;
+  }
+  &::view-transition-old(.page-old) {
+    animation: dash-leave 0.12s ease-out both;
+  }
+  &::view-transition-new(.page-new) {
+    animation: dash-arrive 0.28s cubic-bezier(0.22, 0.9, 0.28, 1) both;
+  }
+}
+@media (max-width: 760px) {
+  html:has(.dash) {
+    &::view-transition-group(.page-old),
+    &::view-transition-group(.page-new) {
+      animation-duration: 0.36s;
+    }
+    &::view-transition-group(dash-top),
+    &::view-transition-group(dash-bar) {
+      z-index: 5;
+    }
+    /* The bars stay still while the page moves between them. */
+    &::view-transition-old(dash-top):not(:only-child),
+    &::view-transition-old(dash-bar):not(:only-child) {
+      display: none;
+    }
+    &::view-transition-new(dash-top):not(:only-child),
+    &::view-transition-new(dash-bar):not(:only-child) {
+      animation: none;
+    }
+    &::view-transition-old(dash-top):only-child {
+      animation: dash-leave 0.1s both;
+    }
+    &[data-move="right"] {
+      --from: 52px 0;
+      --to: -52px 0;
+    }
+    &[data-move="left"] {
+      --from: -52px 0;
+      --to: 52px 0;
+    }
+    &[data-move="right"],
+    &[data-move="left"] {
+      &::view-transition-new(.page-new) {
+        animation-duration: 0.34s;
+      }
+    }
+    /* A page inside another one slides over it, and slides off again on the way back. */
+    &[data-move="in"] {
+      --from: 100% 0;
+      --to: -26% 0;
+      --fade: 1;
+    }
+    &[data-move="out"] {
+      --from: -26% 0;
+      --to: 100% 0;
+      --fade: 1;
+      &::view-transition-group(.page-old) {
+        z-index: 1;
+      }
+    }
+    &[data-move="in"],
+    &[data-move="out"] {
+      &::view-transition-old(.page-old),
+      &::view-transition-new(.page-new) {
+        animation-duration: 0.36s;
+        animation-timing-function: cubic-bezier(0.22, 0.9, 0.28, 1);
+      }
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.dash) {
+    &::view-transition-group(*),
+    &::view-transition-old(*),
+    &::view-transition-new(*) {
+      animation: none !important;
+    }
+  }
+}
+
 html:has(.dash) {
   scrollbar-width: none;
 }
@@ -34,7 +157,8 @@ html:has(.dash)::-webkit-scrollbar {
   display: none;
 }
 /* The page behind a sheet or a form stays where it is. */
-html:has(.dash dialog[open]) {
+html:has(.dash dialog[open]),
+html:has(.dash .make[data-open]) {
   overflow: hidden;
 }
 
@@ -44,7 +168,7 @@ html:has(.dash dialog[open]) {
     --quiet: #5e5e5e;
     --line: #b8b8b8;
     --soft: #f3f3f3;
-    --side: 252px;
+    --side: 264px;
     font:
       400 15.5px/1.5 var(--font-body),
       system-ui,
@@ -134,6 +258,51 @@ html:has(.dash dialog[open]) {
     outline-color: #fff;
   }
 
+  /* The icons for places. --under is the colour they sit on, which shows through a solid one. */
+  .glyph {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    overflow: visible;
+  }
+  .glyph .body {
+    fill: currentColor;
+    fill-opacity: 0.2;
+    transition: fill-opacity 0.25s;
+  }
+  .glyph .detail {
+    transition: stroke 0.25s;
+  }
+  [aria-current] > .glyph {
+    animation: dash-pop 0.42s;
+  }
+  [aria-current] > .glyph .body {
+    fill-opacity: 1;
+  }
+  [aria-current] > .glyph .detail {
+    stroke: var(--under);
+  }
+  [aria-current] > .glyph .edge {
+    stroke: currentColor;
+  }
+  .token {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    font-size: 13px;
+    font-weight: 600;
+    background: #fff;
+  }
+  .token.dark {
+    color: #fff;
+    background: var(--k);
+  }
+
   /* Buttons */
   button {
     padding: 0;
@@ -219,6 +388,9 @@ html:has(.dash dialog[open]) {
     --side: 80px;
   }
   .top,
+  .dim,
+  .make,
+  .act-bar,
   nav.bar {
     display: none;
   }
@@ -390,47 +562,110 @@ html:has(.dash dialog[open]) {
     background: #333;
   }
   .sidebar nav {
-    display: block;
+    --under: #2c2c2c;
+    display: flex;
+    flex-flow: column nowrap;
     flex: 1;
+    gap: 8px;
     max-width: none;
+    min-height: 0;
     padding: 0;
     border: 0;
-    overflow-y: auto;
+  }
+  .sidebar nav > div {
+    position: relative;
+    flex: 1;
+    overflow: hidden auto;
     scrollbar-width: none;
   }
-  .sidebar nav::-webkit-scrollbar {
+  .sidebar nav > div::-webkit-scrollbar {
     display: none;
   }
-  .sidebar nav ul + ul {
-    margin-top: 12px;
+  /* The highlight, which slides to the page you open. */
+  .sidebar .lit {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 44px;
+    border-radius: 13px;
+    background: var(--under);
+    transition:
+      translate 0.42s cubic-bezier(0.3, 1.25, 0.45, 1),
+      opacity 0.2s;
+  }
+  .sidebar nav p {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    height: 40px;
+    padding: 0 13px 8px;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    color: #9a9a9a;
+  }
+  .sidebar nav p::before {
+    content: "";
+    position: absolute;
+    inset: 20px 12px auto;
+    height: 1px;
+    background: #333;
+    opacity: 0;
+    transition: opacity 0.2s;
   }
   .sidebar nav a {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 12px;
-    height: 42px;
-    padding: 0 14px;
-    border-radius: 9px;
+    gap: 13px;
+    height: 44px;
+    padding: 0 13px;
+    border-radius: 13px;
     overflow: hidden;
     white-space: nowrap;
     font-size: 15.5px;
     font-weight: 500;
-    color: #d2d2d2;
+    color: #c6c6c6;
     text-decoration: none;
+    transition: color 0.2s;
+  }
+  .sidebar nav > a {
+    flex: none;
   }
   .sidebar nav a:hover {
     color: #fff;
-    background: #1c1c1c;
+  }
+  .sidebar nav .glyph {
+    transition: scale 0.25s;
+  }
+  .sidebar nav a:hover .glyph {
+    scale: 1.08;
   }
   .sidebar nav a:focus-visible {
     outline-offset: -2px;
   }
   .sidebar nav a[aria-current] {
     font-weight: 600;
-    color: var(--k);
-    background: #fff url(/majemu_mark.png) no-repeat right 12px center / auto 26px;
+    color: #fff;
   }
-  .sidebar nav span,
+  .sidebar nav > a[aria-current] {
+    background: var(--under);
+  }
+  .sidebar em {
+    min-width: 22px;
+    margin-left: auto;
+    padding: 0 6px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 22px;
+    text-align: center;
+    color: var(--k);
+    background: #fff;
+  }
+  .sidebar nav :is(span:not(.lit), em),
   .sidebar .new span,
   .sidebar .me span + span {
     transition: opacity 0.2s;
@@ -466,6 +701,68 @@ html:has(.dash dialog[open]) {
     background: #1c1c1c;
     pointer-events: none;
     animation: dash-appear 0.12s;
+  }
+
+  /* Money: six months beside the amount */
+  .hero.cash {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    gap: 20px 40px;
+  }
+  .hero.cash .big.amount {
+    font-size: min(64px, 48cqi / (var(--letters) * 0.62));
+  }
+  .columns {
+    grid-area: 1 / 2 / span 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  .columns figcaption {
+    display: flex;
+    gap: 20px;
+    font-size: 14px;
+    color: #c4c4c4;
+  }
+  .columns .key {
+    gap: 8px;
+  }
+  .columns .key::before {
+    width: 10px;
+    height: 10px;
+  }
+  .columns .key.in::before,
+  .columns i:first-child {
+    background: #fff;
+  }
+  .columns .key.out::before,
+  .columns i {
+    background: #7a7a7a;
+  }
+  .columns ol {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+  .columns li > [aria-hidden]:first-child {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 3px;
+    height: 168px;
+  }
+  .columns i {
+    width: min(18px, 34%);
+    border-radius: 5px 5px 0 0;
+    transform-origin: 0 100%;
+    animation: dash-grow 0.62s calc(var(--turn) * 45ms + 0.1s) cubic-bezier(0.22, 0.9, 0.28, 1) backwards;
+  }
+  .columns small {
+    margin-top: 8px;
+    font-size: 13px;
+    text-align: center;
   }
 
   main {
@@ -790,6 +1087,59 @@ html:has(.dash dialog[open]) {
   .speed .ranks {
     gap: 12px;
   }
+
+  /* The clients page */
+  .payers .pick {
+    border-color: #5a5a5a;
+    color: #fff;
+    background: none;
+  }
+  .payers .pick:is(:hover, [aria-expanded="true"]):not(:disabled) {
+    border-color: #fff;
+  }
+  .payers .options p {
+    color: var(--quiet);
+  }
+  .payers .rank .full {
+    background: #fff;
+  }
+  .payers .ranks {
+    gap: 13px;
+  }
+  .payers .ranks > li > :first-child,
+  .fastest li > b,
+  .people :is(b, small) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .figures > :is(.fastest, .agreed) {
+    justify-content: flex-start;
+  }
+  .fastest .rows > li > b {
+    min-width: 0;
+  }
+  .people small {
+    display: block;
+    font-weight: 400;
+  }
+  .people small.strong {
+    font-weight: 600;
+    color: var(--k);
+  }
+  .people .soft {
+    font-weight: 400;
+  }
+  .people .open {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    column-gap: 14px;
+    align-items: center;
+  }
+  .people .open > .token {
+    grid-row: span 2;
+  }
+
   .find {
     display: flex;
     align-items: center;
@@ -888,6 +1238,80 @@ html:has(.dash dialog[open]) {
     margin: 6px 0 0 auto;
   }
 
+  /* Lists with a drawing in front: money in and out, and expenses */
+  .moves a {
+    grid-template-columns: 44px minmax(0, 1.6fr) minmax(0, 0.9fr) 110px minmax(0, 1fr);
+    gap: 16px;
+  }
+  .moves .who > b,
+  .moves .who > small,
+  .moves .when {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .moves .who > b {
+    display: block;
+  }
+  .moves .sum {
+    white-space: nowrap;
+  }
+  .moves .number.soft {
+    font-weight: 600;
+  }
+  .clipped svg {
+    display: inline;
+    vertical-align: -2px;
+  }
+  .picks {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .picks > .field {
+    width: 200px;
+  }
+  .ranks b {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ranks a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .ranks a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .acts {
+    gap: 8px;
+  }
+  .acts .little {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  .acts .link {
+    font-size: 14px;
+  }
+  /* Four amounts side by side need more room than a small window has. */
+  .went {
+    container-type: inline-size;
+  }
+  @container (max-width: 480px) {
+    .went .parts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .still .best {
+    display: -webkit-box;
+    margin-top: 12px;
+    font-size: clamp(26px, 3vw, 42px);
+    line-height: 1.1;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
   /* One invoice */
   .asks {
     display: grid;
@@ -968,6 +1392,23 @@ html:has(.dash dialog[open]) {
   }
   .rows > li > :not(:first-child) {
     flex: none;
+  }
+  .rows small.strong {
+    display: block;
+    margin-top: 4px;
+    color: var(--k);
+  }
+  @media (max-width: 559px) {
+    .rows.paid > li {
+      flex-wrap: wrap;
+      gap: 12px 16px;
+    }
+    .rows.paid .end {
+      width: 100%;
+    }
+    .rows.paid .number {
+      margin-right: auto;
+    }
   }
   .rows a:not([class]) {
     color: inherit;
@@ -1278,7 +1719,7 @@ html:has(.dash dialog[open]) {
     background: #e2e2e2;
   }
   /* What needs you is black. What is done goes quiet. */
-  .status:is(.late, .on) {
+  .status:is(.late, .on, .accepted) {
     color: #fff;
     background: var(--k);
   }
@@ -1286,7 +1727,7 @@ html:has(.dash dialog[open]) {
     background: #fff;
     box-shadow: inset 0 0 0 1px #8a8a8a;
   }
-  .status:is(.paid, .void) {
+  .status:is(.paid, .void, .ended, .invoiced) {
     padding-inline: 0;
     color: var(--quiet);
     background: none;
@@ -1608,6 +2049,148 @@ html:has(.dash dialog[open]) {
     color: #767676;
     cursor: default;
   }
+  .pick.empty {
+    color: #767676;
+  }
+  /* A list with a search box that stays at the top */
+  .finder:popover-open {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .finder .look {
+    position: relative;
+    flex: none;
+    margin-bottom: 6px;
+  }
+  .finder .look svg {
+    position: absolute;
+    top: 14px;
+    left: 13px;
+    pointer-events: none;
+  }
+  .finder .look input {
+    min-height: 46px;
+    padding-left: 41px;
+    border-radius: 8px;
+  }
+  .finder ul {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .finder .apart-above:not(:first-child) {
+    margin-top: 13px;
+  }
+  .finder .apart-above:not(:first-child)::before {
+    content: "";
+    position: absolute;
+    inset: -7px 11px auto;
+    border-top: 1px solid #e6e6e6;
+  }
+  .finder li {
+    position: relative;
+  }
+  .logo-pick .card {
+    flex-direction: row;
+    align-items: center;
+    gap: 18px;
+    padding: 14px;
+  }
+  .logo-pick .shown {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+    font-weight: 400;
+    cursor: pointer;
+  }
+  .logo-pick .shown:has(:focus-visible) .light {
+    outline: 2px solid var(--k);
+    outline-offset: 3px;
+  }
+  .logo-pick img {
+    max-width: min(150px, 100%);
+    max-height: 52px;
+    min-width: 0;
+    object-fit: contain;
+  }
+  .logo-pick .alert {
+    margin-top: 10px;
+  }
+  /* The calendar that opens from a date box */
+  .select > input {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .calendar {
+    padding: 12px;
+  }
+  .calendar header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .calendar .grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    justify-items: center;
+    gap: 2px 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .calendar .grid > span {
+    padding: 6px 0;
+    font-size: 13px;
+    color: var(--quiet);
+  }
+  .calendar button {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    max-width: 44px;
+    min-height: 38px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    font-size: 15px;
+    color: var(--k);
+    background: none;
+  }
+  .calendar button:hover {
+    background: var(--soft);
+  }
+  .calendar button:is(:disabled, [aria-disabled]) {
+    color: #8a8a8a;
+    background: none;
+    cursor: default;
+  }
+  .calendar .now {
+    box-shadow: inset 0 0 0 1.5px #b5b5b5;
+  }
+  .calendar [aria-pressed="true"] {
+    font-weight: 600;
+    color: #fff;
+    background: var(--k);
+  }
+  .calendar footer {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+  }
+  .calendar footer button {
+    width: auto;
+    max-width: none;
+    padding: 0 12px;
+    font-weight: 600;
+  }
   .before > span {
     position: absolute;
     top: 0;
@@ -1819,6 +2402,64 @@ html:has(.dash dialog[open]) {
   }
   .moment .button {
     border-color: #6b6b6b;
+  }
+  /* Ways to send an invoice */
+  .ways {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ways > * {
+    justify-content: flex-start;
+    width: 100%;
+    height: auto;
+    min-height: 60px;
+    padding: 9px 16px;
+    text-align: left;
+  }
+  .ways > :is(:first-child, form, .alert) {
+    grid-column: 1 / -1;
+  }
+  .ways > form {
+    flex-wrap: nowrap;
+    padding: 0;
+  }
+  .ways > form > .field {
+    flex: 1;
+  }
+  .ways > form > .button {
+    flex: none;
+    width: auto;
+  }
+  .ways > * > span {
+    min-width: 0;
+  }
+  .ways a small,
+  .ways button small {
+    display: block;
+    font-size: 13px;
+    font-weight: 400;
+    color: inherit;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .send > .square {
+    float: right;
+    margin: -10px -10px 0 8px;
+  }
+  .send > .ways {
+    margin-top: 22px;
+  }
+  .moment .ways > .button {
+    border-color: #fff;
+    color: var(--k);
+    background: #fff;
+  }
+  .moment .ways > .light {
+    color: #fff;
+    border-color: #6b6b6b;
+    background: none;
   }
   .toast {
     position: fixed;
@@ -2043,6 +2684,12 @@ html:has(.dash dialog[open]) {
   }
 
   @media (min-width: 761px) {
+    .rows .token,
+    .docs .token,
+    tbody .token,
+    .brief {
+      display: none;
+    }
     .frame[data-folded] {
       .brand {
         flex-direction: column;
@@ -2068,9 +2715,13 @@ html:has(.dash dialog[open]) {
         top: 0;
         left: calc(100% + 14px);
       }
-      :is(nav, .new, .get) span {
+      :is(nav, .new, .get) span:not(.lit),
+      nav em {
         opacity: 0;
         width: 0;
+      }
+      nav p::before {
+        opacity: 1;
       }
       .me span + span {
         display: none;
@@ -2080,9 +2731,6 @@ html:has(.dash dialog[open]) {
         gap: 0;
         justify-content: center;
         padding: 0;
-      }
-      nav a[aria-current] {
-        background-image: none;
       }
     }
   }
@@ -2099,14 +2747,70 @@ html:has(.dash dialog[open]) {
     }
   }
 
+  @media (min-width: 761px) {
+    .moves .token {
+      display: grid;
+      background: #ececec;
+    }
+    .moves .token.dark {
+      background: var(--k);
+    }
+    .moves .brief.both {
+      display: block;
+    }
+    .payers .ranks > li {
+      grid-template-columns: minmax(0, 170px) minmax(0, 1fr) auto;
+    }
+    .payers .rank {
+      grid-area: 1 / 2;
+    }
+    .payers .number {
+      grid-column: 3;
+    }
+    .people .token {
+      display: grid;
+      background: #ececec;
+    }
+    .people thead th:first-child {
+      width: 36%;
+    }
+  }
+  @media (min-width: 761px) and (max-width: 1000px) {
+    .moves a {
+      grid-template-columns: 44px minmax(0, 1.6fr) minmax(0, 0.8fr) 52px auto;
+      gap: 12px;
+    }
+    .people .phone {
+      display: none;
+    }
+  }
+
   /* A phone: the sidebar goes and a bar at the bottom takes over, like in an app. */
   @media (max-width: 760px) {
     --side: 0px;
     h1 {
-      font-size: 27px;
+      font-size: 30px;
     }
     h2 {
       font-size: 18px;
+    }
+    .button,
+    .light,
+    button:not([class]),
+    .pick,
+    .field :is(input, textarea) {
+      border-radius: 14px;
+    }
+    /* Buttons give a little under a finger. */
+    :is(button, .button, .light, .card, .new) {
+      transition:
+        scale 0.18s,
+        background 0.15s,
+        border-color 0.15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    :is(button:not(.month, .open), .button, .light):active {
+      scale: 0.965;
     }
     .frame {
       display: block;
@@ -2118,53 +2822,98 @@ html:has(.dash dialog[open]) {
       position: sticky;
       top: 0;
       z-index: 8;
-      display: flex;
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) 44px;
       align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      padding: calc(10px + env(safe-area-inset-top)) 18px 10px;
+      gap: 12px;
+      padding: calc(9px + env(safe-area-inset-top)) 18px 9px;
+      border-bottom: 1px solid transparent;
       background: #fff;
+      transition: border-color 0.2s;
+      view-transition-name: dash-top;
     }
-    .top img {
-      display: block;
+    .top[data-scrolled] {
+      border-color: #e6e6e6;
+    }
+    /* The page's name comes up here when its heading has gone. */
+    .top > span {
+      font:
+        600 17px/1.4 var(--font-head),
+        system-ui,
+        sans-serif;
+      text-align: center;
+      opacity: 0;
+      translate: 0 8px;
+      transition:
+        opacity 0.22s,
+        translate 0.22s;
+    }
+    .top[data-scrolled] > span {
+      opacity: 1;
+      translate: 0;
     }
     .top .switcher > button {
       min-height: 44px;
       padding: 0;
-      gap: 6px;
-      color: var(--k);
       background: none;
     }
-    .top .switcher > button > span + span {
+    .top .switcher > button > :not(.initials) {
       display: none;
     }
     .top .initials {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
       color: #fff;
       background: var(--k);
+      text-decoration: none;
+    }
+    .top > .initials {
+      justify-self: end;
+      border-radius: 50%;
+      color: var(--k);
+      background: #e8e8e8;
     }
     .top .choices .initials {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
       color: var(--k);
       background: #dcdcdc;
     }
     .top .choices {
-      left: auto;
-      right: 0;
       width: min(320px, 100vw - 36px);
+      border-radius: 20px;
+      transform-origin: 0 0;
     }
     main {
-      min-height: 0;
+      min-height: 100dvh;
       gap: 24px;
-      padding: 14px 18px calc(108px + env(safe-area-inset-bottom));
+      padding: 10px 18px calc(122px + env(safe-area-inset-bottom));
+      background: #fff;
+    }
+    main > * {
+      animation: dash-rise 0.46s cubic-bezier(0.22, 0.9, 0.28, 1) backwards;
+    }
+    main > :nth-child(2) {
+      animation-delay: 0.05s;
+    }
+    main > :nth-child(3) {
+      animation-delay: 0.1s;
+    }
+    main > :nth-child(n + 4) {
+      animation-delay: 0.15s;
     }
     /* A page inside another one has its way back at the top, where the logo was. */
     .frame:has(main .trail) .top {
       display: none;
     }
     .trail {
+      animation: none;
       position: sticky;
       top: 0;
       z-index: 8;
-      margin: -14px -18px 0;
+      margin: -10px -18px 0;
       padding: calc(10px + env(safe-area-inset-top)) 18px 9px;
       border-bottom: 1px solid #ececec;
       background: #fff;
@@ -2198,123 +2947,450 @@ html:has(.dash dialog[open]) {
     main.welcome {
       min-height: 100dvh;
     }
+    /* The bar floats clear of the edges, so nothing shows wrong when Safari's address bar moves under it. */
     nav.bar {
+      --under: #363636;
+      --low: max(12px, env(safe-area-inset-bottom) - 6px);
       position: fixed;
-      z-index: 10;
-      inset: auto 0 0;
-      display: flex;
-      flex-wrap: nowrap;
-      align-items: center;
-      justify-content: space-around;
+      z-index: 14;
+      inset: auto max(12px, env(safe-area-inset-right)) var(--low) max(12px, env(safe-area-inset-left));
+      display: grid;
+      grid-template-columns: repeat(var(--slots), minmax(0, 1fr));
+      align-items: stretch;
       gap: 0;
-      max-width: none;
-      padding: 8px max(8px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+      max-width: 520px;
+      height: 72px;
+      margin: 0 auto;
+      padding: 0 6px;
       border: 0;
+      border-radius: 26px;
       background: var(--k);
+      box-shadow:
+        0 0 0 1px #ffffff1f,
+        0 14px 34px #00000047;
+      transition: translate 0.42s cubic-bezier(0.22, 0.9, 0.28, 1);
+      view-transition-name: dash-bar;
     }
-    /* Safari can lift the bar for a moment as its address bar moves. This keeps the page from showing underneath. */
-    nav.bar::after {
+    .frame::after {
       content: "";
-      position: absolute;
-      inset: 100% 0 auto;
-      height: 100px;
-      background: inherit;
+      position: fixed;
+      z-index: 9;
+      inset: auto 0 0;
+      height: calc(84px + env(safe-area-inset-bottom));
+      background: linear-gradient(#fff0, #fff 72%);
+      pointer-events: none;
     }
-    nav.bar > :is(a, button) {
+    /* A page inside another one has the whole screen, like in an app. */
+    .frame:has(main .trail) {
+      nav.bar {
+        translate: 0 calc(100% + 40px);
+        visibility: hidden;
+        transition:
+          translate 0.42s cubic-bezier(0.22, 0.9, 0.28, 1),
+          visibility 0s 0.42s;
+      }
+      &::after {
+        display: none;
+      }
+      main {
+        padding-bottom: calc(40px + env(safe-area-inset-bottom));
+      }
+      main:has(.act-bar) {
+        padding-bottom: calc(112px + env(safe-area-inset-bottom));
+      }
+    }
+    nav.bar .lit {
+      position: absolute;
+      top: 9px;
+      left: 6px;
+      width: calc((100% - 12px) / var(--slots));
+      height: 34px;
+      translate: calc(var(--at) * 100%) 0;
+      transition: translate 0.46s cubic-bezier(0.3, 1.35, 0.45, 1);
+      pointer-events: none;
+    }
+    nav.bar .lit::before {
+      content: "";
+      display: block;
+      width: 54px;
+      height: 100%;
+      margin: 0 auto;
+      border-radius: 14px;
+      background: var(--under);
+    }
+    nav.bar > :is(a, .rest) {
+      position: relative;
+      grid-row: 1;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      gap: 3px;
-      flex: 1;
+      gap: 7px;
       width: auto;
-      min-height: 50px;
-      padding: 0;
+      padding: 14px 0 0;
       border: 0;
-      border-radius: 10px;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 500;
-      line-height: 1.3;
-      color: #b4b4b4;
+      line-height: 1.2;
+      white-space: nowrap;
+      color: #a8a8a8;
       background: none;
       text-decoration: none;
+      transition:
+        color 0.25s,
+        scale 0.18s;
       -webkit-tap-highlight-color: transparent;
+    }
+    nav.bar > :is(a, .rest):active {
+      scale: 0.93;
+    }
+    nav.bar > :is(a, .rest):focus-visible {
+      border-radius: 18px;
+      outline-offset: -4px;
     }
     nav.bar > :is([aria-current], [data-here]) {
       color: #fff;
       font-weight: 600;
     }
+    nav.bar em {
+      position: absolute;
+      top: 7px;
+      left: calc(50% + 7px);
+      min-width: 18px;
+      padding: 0 5px;
+      border-radius: 9px;
+      font-size: 11.5px;
+      font-style: normal;
+      font-weight: 700;
+      line-height: 18px;
+      text-align: center;
+      color: var(--k);
+      background: #fff;
+      box-shadow: 0 0 0 2.5px var(--k);
+    }
     nav.bar > .add {
-      flex: none;
+      grid-row: 1;
+      display: grid;
+      place-items: center;
+      place-self: center;
       width: 52px;
       height: 52px;
-      margin: 0 8px;
-      border-radius: 13px;
+      border-radius: 18px;
       color: var(--k);
       background: #fff;
     }
+    .add svg {
+      transition: rotate 0.4s cubic-bezier(0.3, 1.4, 0.45, 1);
+    }
+    .add[aria-expanded="true"] svg {
+      rotate: 135deg;
+    }
+
+    /* What the + opens, on top of the bar */
+    .dim {
+      position: fixed;
+      z-index: 12;
+      inset: 0;
+      display: block;
+      background: #0505058c;
+      opacity: 0;
+      visibility: hidden;
+      transition:
+        opacity 0.3s,
+        visibility 0s 0.3s;
+    }
+    .dim[data-open] {
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 0.3s;
+    }
+    .make {
+      position: fixed;
+      z-index: 13;
+      inset: auto max(12px, env(safe-area-inset-right)) calc(max(12px, env(safe-area-inset-bottom) - 6px) + 82px) max(12px, env(safe-area-inset-left));
+      display: block;
+      max-width: 520px;
+      max-height: calc(100dvh - 130px);
+      margin: 0 auto;
+      padding: 20px 16px 16px;
+      border-radius: 28px;
+      background: #fff;
+      overflow-y: auto;
+      opacity: 0;
+      visibility: hidden;
+      translate: 0 60px;
+      scale: 0.94;
+      transform-origin: 50% 100%;
+      transition:
+        translate 0.4s cubic-bezier(0.22, 0.9, 0.28, 1),
+        scale 0.4s cubic-bezier(0.22, 0.9, 0.28, 1),
+        opacity 0.2s,
+        visibility 0s 0.4s;
+    }
+    .make[data-open] {
+      opacity: 1;
+      visibility: visible;
+      translate: 0;
+      scale: 1;
+      transition:
+        translate 0.44s cubic-bezier(0.3, 1.2, 0.4, 1),
+        scale 0.44s cubic-bezier(0.3, 1.2, 0.4, 1),
+        opacity 0.2s;
+    }
+    .make h2 {
+      margin: 0 4px 14px;
+    }
+    .make ul {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .make[data-open] li {
+      animation: dash-rise 0.42s calc(var(--turn) * 40ms + 0.04s) cubic-bezier(0.22, 0.9, 0.28, 1) backwards;
+    }
+    .make a {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 112px;
+      padding: 15px;
+      border-radius: 20px;
+      font-weight: 600;
+      color: inherit;
+      background: var(--soft);
+      text-decoration: none;
+      transition: scale 0.18s;
+    }
+    .make a:active {
+      scale: 0.965;
+    }
+    .make li:first-child a {
+      color: #fff;
+      background: var(--k);
+    }
+
+    /* What More opens, over the bar */
     .sheet {
       width: 100%;
-      margin: auto 0 0;
-      border-radius: 20px 20px 0 0;
-      transition: translate 0.2s;
-      animation: dash-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+      max-width: 560px;
+      margin: auto auto 0;
+      border-radius: 28px 28px 0 0;
+      overflow: hidden;
+      transition: translate 0.28s cubic-bezier(0.22, 0.9, 0.28, 1);
+      animation: dash-up 0.42s cubic-bezier(0.22, 0.9, 0.28, 1);
+    }
+    .sheet::backdrop {
+      transition: opacity 0.28s;
+    }
+    .sheet[data-closing] {
+      translate: 0 100%;
+      pointer-events: none;
+    }
+    .sheet[data-closing]::backdrop {
+      opacity: 0;
     }
     .sheet > div {
       display: grid;
-      gap: 16px;
+      gap: 12px;
       max-height: 86dvh;
-      padding: 0 18px calc(22px + env(safe-area-inset-bottom));
+      padding: 0 max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
       overflow-y: auto;
+      overscroll-behavior: none;
       scrollbar-width: none;
     }
     .grip {
       display: grid;
       place-items: center;
       width: 100%;
-      height: 34px;
+      height: 30px;
       min-height: 0;
+      margin-bottom: -6px;
+      background: none;
     }
     .grip::before {
       content: "";
-      width: 44px;
+      width: 40px;
       height: 5px;
       border-radius: 3px;
       background: #c4c4c4;
     }
-    .places {
+    .sheet ul {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
     }
-    .places a {
+    .sheet li a {
       display: flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      height: 92px;
-      padding: 8px;
-      border-radius: 14px;
+      justify-content: space-between;
+      height: 98px;
+      padding: 14px 12px;
+      border-radius: 20px;
       font-size: 15px;
       font-weight: 600;
-      color: var(--k);
+      color: inherit;
       background: var(--soft);
       text-decoration: none;
+      transition: scale 0.18s;
     }
-    .places [aria-current] {
+    .sheet li a:active {
+      scale: 0.965;
+    }
+    .sheet li a[aria-current] {
       color: #fff;
       background: var(--k);
     }
-    .quiet {
+    .sheet .me {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      min-height: 68px;
+      padding: 10px 14px;
+      border-radius: 20px;
+      color: inherit;
+      background: var(--soft);
+      text-decoration: none;
+    }
+    .sheet .me > :nth-child(2) > * {
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .sheet .ends {
+      display: flex;
+      gap: 10px;
+    }
+    .sheet .ends > *,
+    .sheet .ends form button {
+      flex: 1;
       width: 100%;
-      min-height: 48px;
-      border-radius: 10px;
-      font-weight: 600;
-      box-shadow: inset 0 0 0 1px var(--line);
+    }
+
+    /* The main button of a page, within reach of a thumb. Its copy in the page is hidden. */
+    .moved {
+      display: none !important;
+    }
+    .act-bar {
+      position: fixed;
+      z-index: 7;
+      inset: auto 0 0;
+      display: flex;
+      gap: 10px;
+      padding: 14px max(18px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+      border-top: 1px solid #ececec;
+      background: #fff;
+      animation: dash-up 0.42s 0.12s cubic-bezier(0.22, 0.9, 0.28, 1) backwards;
+    }
+    .act-bar > * {
+      flex: 1;
+      min-height: 52px;
+      padding: 0 12px;
+      border-radius: 16px;
     }
     .toast {
-      bottom: calc(92px + env(safe-area-inset-bottom));
+      bottom: calc(100px + env(safe-area-inset-bottom));
+    }
+
+    /* Lists sit in soft gray groups, with their headings outside. */
+    .panel:not(.black) {
+      gap: 12px;
+      padding: 0;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+    }
+    .panel:not(.black) > :is(.rows, .ranks, .time, p) {
+      padding: 4px 16px;
+      border-radius: 22px;
+      background: #f5f5f5;
+    }
+    .panel:not(.black) > :is(p, .ranks, .time) {
+      padding-block: 16px;
+    }
+    .panel:not(.black) > .rows > li {
+      padding: 13px 0;
+      border-color: #e2e2e2;
+    }
+    .panel.black,
+    .hero,
+    .card {
+      border-radius: 24px;
+    }
+    .rows > li:has(> .token) {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+      gap: 12px;
+    }
+    .ages i {
+      transform-origin: 0;
+      animation: dash-wide 0.6s 0.16s cubic-bezier(0.22, 0.9, 0.28, 1) backwards;
+    }
+    /* Home: what needs you is a row of cards to swipe, and what just happened comes next. */
+    .pair.home {
+      display: contents;
+    }
+    .home ~ .home > * {
+      order: 2;
+    }
+    .happened {
+      order: 1;
+    }
+    .panel.needs > .rows {
+      display: flex;
+      gap: 10px;
+      margin-inline: -18px;
+      padding: 0 18px;
+      border-radius: 0;
+      background: none;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-padding: 18px;
+      scrollbar-width: none;
+    }
+    .needs > .rows::-webkit-scrollbar {
+      display: none;
+    }
+    .panel.needs > .rows > li {
+      flex: 0 0 min(236px, 78vw);
+      flex-direction: column;
+      align-items: stretch;
+      gap: 14px;
+      padding: 16px;
+      border: 0;
+      border-radius: 20px;
+      background: var(--soft);
+      scroll-snap-align: start;
+    }
+    .needs > .rows > li:only-child {
+      flex-basis: 100%;
+    }
+    .needs li > span {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+    .needs li b {
+      font:
+        600 22px/1.25 var(--font-head),
+        system-ui,
+        sans-serif;
+    }
+    .needs li .strong {
+      order: -1;
+      width: fit-content;
+      margin-bottom: 14px;
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      background: #fff;
+    }
+    .needs li .light {
+      width: 100%;
+    }
+    .needs .first :is(.strong, .light) {
+      color: #fff;
+      background: var(--k);
     }
 
     .head > .row {
@@ -2327,7 +3403,7 @@ html:has(.dash dialog[open]) {
     .pair.figures {
       display: contents;
     }
-    .speed {
+    .figures > .panel {
       order: 1;
     }
     .find {
@@ -2350,16 +3426,71 @@ html:has(.dash dialog[open]) {
     .chips::-webkit-scrollbar {
       display: none;
     }
+    .search input {
+      border-color: transparent;
+      border-radius: 16px;
+      background: var(--soft);
+    }
+    .chip {
+      border-color: transparent;
+      border-radius: 14px;
+      background: #f0f0f0;
+    }
+    .month-head {
+      padding: 0 4px 9px;
+      border: 0;
+    }
+    .month-head h2 {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0;
+      color: var(--quiet);
+    }
+    .docs {
+      border-radius: 22px;
+      background: #f5f5f5;
+      overflow: hidden;
+    }
     .docs a {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 8px 14px;
-      padding: 14px 0;
+      position: relative;
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+      gap: 12px;
+      min-height: 66px;
+      padding: 10px 14px;
+      border: 0;
     }
-    .docs .sum {
-      grid-area: 1 / 2;
+    .docs li + li a::before {
+      content: "";
+      position: absolute;
+      inset: 0 14px auto 70px;
+      height: 1px;
+      background: #e2e2e2;
     }
-    .docs .when {
-      text-align: right;
+    .docs a:hover {
+      background: none;
+    }
+    .docs a:active {
+      background: #e9e9e9;
+    }
+    .docs .who > b {
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .docs :is(.status, .when, .meter),
+    .docs small:not(.brief) {
+      display: none;
+    }
+    .docs .brief.strong {
+      font-weight: 600;
+      color: var(--k);
+    }
+    .picks > .field {
+      flex: 1;
+      width: auto;
+      min-width: 0;
     }
     /* Three buttons: the main one takes a row of its own, above the other two. */
     .head > .row > :first-child:nth-last-child(3),
@@ -2389,14 +3520,35 @@ html:has(.dash dialog[open]) {
     .still .big.amount {
       font-size: min(40px, 100cqi / (var(--letters) * 0.62));
     }
-    .pair.loose .stack {
-      gap: 14px;
+    .pair.loose,
+    .pair.loose > .stack {
+      gap: 24px;
     }
     .hero {
       min-height: 330px;
       padding: 26px 22px;
       gap: 20px;
-      border-radius: 16px;
+    }
+    .hero.cash {
+      grid-template: none / minmax(0, 1fr);
+      gap: 14px;
+    }
+    .hero.cash .big.amount {
+      margin-top: 4px;
+      font-size: min(42px, 100cqi / (var(--letters) * 0.62));
+    }
+    .hero.cash p:not(.big) {
+      font-size: 15px;
+    }
+    .columns {
+      grid-area: auto;
+      margin-top: 10px;
+    }
+    .columns li > [aria-hidden]:first-child {
+      height: 140px;
+    }
+    .month-parts {
+      order: 1;
     }
     .hero > .object {
       position: relative;
@@ -2445,17 +3597,16 @@ html:has(.dash dialog[open]) {
       height: 170px;
     }
     .panel .ages + dl {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 10px;
-    }
-    .ages + dl > div {
-      display: flex;
       justify-content: space-between;
-      gap: 16px;
+      gap: 10px 8px;
+    }
+    .panel .ages + dl :is(dt, dd) {
+      margin: 0;
+      font-size: 12.5px;
     }
     .panel .ages + dl dd {
-      margin: 0;
+      margin-top: 3px;
+      font-size: 14px;
     }
     .owed > .light {
       width: 100%;
@@ -2508,6 +3659,21 @@ html:has(.dash dialog[open]) {
       min-height: 50px;
       padding: 0 12px;
     }
+    .ways {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .calendar {
+      max-height: none;
+    }
+    /* Tall, so that the keyboard doesn't cover what the search finds. */
+    .finder {
+      height: 88dvh;
+      max-height: none;
+    }
+    .calendar button {
+      max-width: 48px;
+      min-height: 46px;
+    }
 
     .cards:not(.wide) {
       grid-template-columns: minmax(0, 1fr);
@@ -2536,17 +3702,47 @@ html:has(.dash dialog[open]) {
     thead {
       display: none;
     }
-    table,
+    table {
+      display: block;
+    }
     tbody {
       display: block;
+      border-radius: 22px;
+      background: #f5f5f5;
+      overflow: hidden;
+    }
+    tbody tr + tr::before {
+      content: "";
+      position: absolute;
+      inset: 0 14px auto 70px;
+      height: 1px;
+      background: #e2e2e2;
+    }
+    tbody tr:active {
+      background: #e9e9e9;
+    }
+    th > :is(a, button):has(> .token) {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr);
+      align-items: center;
+      column-gap: 12px;
+      > .token {
+        grid-row: span 2;
+      }
+      > b {
+        align-self: end;
+      }
+      > small {
+        align-self: start;
+      }
     }
     tr {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
       gap: 8px 14px;
-      padding: 15px 0;
-      border-top: 1px solid #e6e6e6;
+      min-height: 66px;
+      padding: 10px 14px;
     }
     tbody :is(th, td) {
       padding: 0;
@@ -2561,6 +3757,43 @@ html:has(.dash dialog[open]) {
     td.end {
       grid-column: 2;
       grid-row: 1;
+    }
+
+    /* Two lines on each side: the name and what it is, then the amount and its date or label. */
+    tr:has(.token) {
+      row-gap: 0;
+      th {
+        grid-row: 1 / span 2;
+      }
+      td {
+        grid-column: 2;
+        text-align: right;
+      }
+      td.end {
+        align-self: end;
+      }
+      td:not(.end) {
+        grid-row: 2;
+        align-self: start;
+        font-size: 14px;
+        color: var(--quiet);
+      }
+      .status {
+        padding: 0;
+        font-size: 14px;
+        font-weight: 400;
+        color: var(--quiet);
+        background: none;
+        box-shadow: none;
+      }
+      .status + small {
+        display: none;
+      }
+    }
+    tr:has(.token) td.both,
+    tr:has(.token):not(:has(.end)) td {
+      grid-row: 1 / span 2;
+      align-self: center;
     }
 
     .drawer {
@@ -2616,15 +3849,8 @@ html:has(.dash dialog[open]) {
     .paper .total {
       font-size: 20px;
     }
-    .top img {
-      width: 90px;
-      height: auto;
-    }
     .hero .big:not(.amount) {
       font-size: 36px;
-    }
-    nav.bar > .add {
-      margin: 0 3px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -2636,6 +3862,7 @@ html:has(.dash dialog[open]) {
   }
   @media print {
     nav.bar,
+    .act-bar,
     .top,
     .sidebar {
       display: none;

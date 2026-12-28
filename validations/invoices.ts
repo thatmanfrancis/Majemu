@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { logoUrlSchema } from "@/validations/logo";
 
 export const minorUnitsSchema = z.string().regex(/^(0|[1-9]\d{0,11})$/, "Enter a non-negative minor-unit amount.");
 export const taxRateSchema = z.string().regex(/^\d{1,3}(?:\.\d{1,4})?$/)
@@ -7,7 +8,7 @@ export const taxRateSchema = z.string().regex(/^\d{1,3}(?:\.\d{1,4})?$/)
 export const invoiceStyleSchema = z.strictObject({
   layout: z.enum(["CLASSIC", "MODERN", "MINIMAL"]).optional(),
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-  logoUrl: z.url({ protocol: /^https$/ }).max(2048).nullable().optional(),
+  logoUrl: logoUrlSchema.nullable().optional(),
 });
 
 const lineSchema = z.strictObject({
@@ -30,6 +31,8 @@ export const invoiceDraftSchema = z.strictObject({
   clientId: z.string().min(1).max(128),
   number: z.string().trim().min(1).max(80).optional(),
   type: z.enum(["INVOICE", "QUOTE"]).default("INVOICE"),
+  /** The quote a new invoice is made from. */
+  quoteId: z.string().min(1).max(128).optional(),
   issueDate: z.iso.date(),
   dueDate: z.iso.date().nullable().optional(),
   discount: minorUnitsSchema.default("0"),

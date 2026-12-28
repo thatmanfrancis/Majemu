@@ -53,6 +53,8 @@ export const monthName = (date: Date | string) => months[new Date(date).getUTCMo
 /** Today in Nigeria, as a date box wants it. */
 export const today = () => parts(new Date(), "lagos").toISOString().slice(0, 10);
 
+export const dayAfter = (day: string, days = 1) => new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
+
 export const initials = (name: string) => {
   const words = name.trim().split(/\s+/);
   return ((words[0]?.[0] ?? "") + (words.length > 1 ? words[words.length - 1][0] : (words[0]?.[1] ?? ""))).toUpperCase();
@@ -60,3 +62,5 @@ export const initials = (name: string) => {
 
 export const methods: Record<string, string> = { TRANSFER: "Bank transfer", CASH: "Cash", CARD: "Card", MANUAL: "Other" };
 export const count = (amount: number, one: string, many = `${one}s`) => `${amount} ${amount === 1 ? one : many}`;
+/** The expenses of one category. */
+export const categoryPath = (category: string) => `/desk/expenses?category=${encodeURIComponent(category)}`;
