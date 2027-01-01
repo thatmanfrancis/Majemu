@@ -144,7 +144,7 @@ test("the email says what to do and opens the page", async () => {
   try {
     const { id, token, businessId, userId } = await share({ type: "QUOTE" });
     await emailInvoice(businessId, id, userId);
-    // Other tests can leave emails waiting, and a run sends the oldest five.
+    // Other tests can leave emails waiting, and a run sends the oldest first.
     await prisma.notification.updateMany({ where: { invoiceId: id }, data: { nextAttemptAt: new Date(0) } });
     await sendQueuedInvoiceEmails(new Date());
     const mine = sent.filter(({ text }) => text.endsWith(`https://majemu.example/invoice/${token}`));

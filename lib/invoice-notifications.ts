@@ -1,13 +1,22 @@
 import "server-only";
-import { sendEmail } from "@/lib/email";
+import { openOwner } from "@/lib/close-account";
+import { EmailLimitError, sendEmail } from "@/lib/email";
 import { money, showDay } from "@/lib/dash/display";
 import { publicInvoicePath } from "@/lib/invoice-sharing";
 import { prisma } from "@/lib/prisma";
+import { getSettings } from "@/lib/settings";
 import { workspaceAccess } from "@/lib/workspaces";
 import { issuedInvoiceSchema } from "@/validations/issued-invoices";
 
 const maxAttempts = 5;
 const leaseMs = 120_000;
+/** One run sends this many at most, and starts no more after a minute, so that it ends before the next one. */
+const emailsARun = 100;
+const sendForMs = 60_000;
+/** Resend allows 10 requests a second, and sign-up codes need room too. */
+const pauseMs = 250;
+/** How long everything waits after Resend says that we've sent too much. */
+const limitedMs = 15 * 60_000;
 
 async function reminderHasBalance(reminderId: string) {
   const reminder = await prisma.reminder.findUnique({
@@ -30,9 +39,9 @@ async function reminderHasBalance(reminderId: string) {
 
 export async function queueDueReminders(now: Date) {
   const due = await prisma.reminder.findMany({
-    where: { channel: "EMAIL", status: "PENDING", scheduledAt: { lte: now }, notification: { is: null } },
+    where: { channel: "EMAIL", status: "PENDING", scheduledAt: { lte: now }, notification: { is: null }, invoice: { business: openOwner } },
     orderBy: { scheduledAt: "asc" },
-    take: 25,
+    take: emailsARun,
     select: {
       id: true, recipient: true, invoiceId: true,
       invoice: { select: { businessId: true, number: true, publicToken: true } },
@@ -59,11 +68,9 @@ export async function queueDueReminders(now: Date) {
 }
 
 const minutes = 60_000;
-/** Enough for a busy day, and too few to be any use to a spammer. */
-const emailsADay = 50;
-
 /** Queues an email to the client with the link to a shared invoice or quote. A client without an address gets the one given here. */
 export async function emailInvoice(workspaceId: string, invoiceId: string, userId: string, email?: string) {
+  const { invoiceEmailsADay } = await getSettings();
   return prisma.$transaction(async (tx) => {
     // One at a time for each business, so that two taps can't send two emails or pass the limit.
     await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${workspaceId} FOR UPDATE`;
@@ -90,7 +97,7 @@ export async function emailInvoice(workspaceId: string, invoiceId: string, userI
     });
     if (recent) return { status: 409, message: "You just emailed this one. Give it a few minutes before you send it again." } as const;
     const today = await tx.notification.count({ where: { ...asked, payload: { path: ["askedAt"], ...since(24 * 60 * minutes) } } });
-    if (today >= emailsADay) return { status: 429, message: "That’s a lot of emails for one day. Send this one by WhatsApp, or try again tomorrow." } as const;
+    if (today >= invoiceEmailsADay) return { status: 429, message: "That’s a lot of emails for one day. Send this one by WhatsApp, or try again tomorrow." } as const;
 
     if (!invoice.client.email) await tx.client.update({ where: { id: invoice.client.id }, data: { email: recipient } });
     const { number, type, seller, client, currency, total, dueDate } = snapshot.data;
@@ -151,6 +158,10 @@ function buildEmail(event: string, payload: unknown, origin: string) {
       text: `${payload.client} said yes to the price on quote ${number}.\nTurn it into an invoice: ${new URL(payload.deskPath, origin)}`,
     };
   }
+  if (["transfer_reported", "transfer_confirmed", "transfer_review"].includes(event)) {
+    const { subject, lines, deskPath } = payload as unknown as { subject: string; lines: string[]; deskPath: string };
+    return { subject: subject.replace(/\s+/g, " "), text: [...lines, new URL(deskPath, origin)].join("\n\n") };
+  }
   if (event === "payment_receipt" && "receiptPath" in payload && typeof payload.receiptPath === "string" &&
       "amount" in payload && typeof payload.amount === "string" &&
       "balance" in payload && typeof payload.balance === "string" &&
@@ -168,6 +179,9 @@ function buildEmail(event: string, payload: unknown, origin: string) {
   }
   throw new Error("Unsupported email notification");
 }
+
+/** The emails that go to a business's client. The rest go to the business or its team. */
+const toClients = new Set(["invoice_sent", "payment_reminder", "recurring_invoice", "payment_receipt"]);
 
 export async function sendQueuedInvoiceEmails(now: Date) {
   const origin = process.env.AUTH_URL;
@@ -189,15 +203,20 @@ export async function sendQueuedInvoiceEmails(now: Date) {
   }
 
   const jobs = await prisma.notification.findMany({
-    where: { channel: "EMAIL", status: "PENDING", nextAttemptAt: { lte: now }, attemptCount: { lt: maxAttempts } },
+    where: { channel: "EMAIL", status: "PENDING", nextAttemptAt: { lte: now }, attemptCount: { lt: maxAttempts }, business: openOwner },
     orderBy: { nextAttemptAt: "asc" },
-    take: 5,
+    take: emailsARun,
+    include: { business: { select: { owner: { select: { email: true } } } } },
   });
+  const { repliesTo } = await getSettings();
   let sent = 0;
   let failed = 0;
   let canceled = 0;
+  const stopAt = Date.now() + sendForMs;
 
-  for (const job of jobs) {
+  for (const [index, job] of jobs.entries()) {
+    if (index) await new Promise((resolve) => setTimeout(resolve, pauseMs));
+    if (Date.now() > stopAt) break;
     // A lease prevents two workers from sending the same job concurrently. The provider key
     // covers retries if delivery is accepted before the worker saves the successful result.
     const claimed = await prisma.notification.updateMany({
@@ -218,7 +237,10 @@ export async function sendQueuedInvoiceEmails(now: Date) {
       }
       if (!job.recipient) throw new Error("Missing email recipient");
       const email = buildEmail(job.event, job.payload, origin);
-      await sendEmail(job.recipient, email.subject, email.text, `majemu-notification/${job.id}`);
+      await sendEmail(job.recipient, email.subject, email.text, {
+        idempotencyKey: `majemu-notification/${job.id}`,
+        replyTo: repliesTo === "BUSINESS" && toClients.has(job.event) ? job.business.owner.email : undefined,
+      });
 
       const sentAt = new Date();
       await prisma.$transaction(async (tx) => {
@@ -233,6 +255,15 @@ export async function sendQueuedInvoiceEmails(now: Date) {
       });
       sent++;
     } catch (error) {
+      if (error instanceof EmailLimitError) {
+        // Nothing is wrong with this email, so it keeps its tries. The rest would be refused too.
+        await prisma.notification.updateMany({
+          where: { id: job.id, status: "PENDING", attemptCount: attempt },
+          data: { attemptCount: job.attemptCount, nextAttemptAt: new Date(Date.now() + limitedMs), lastError: error.name },
+        });
+        console.error("Resend refused an email because of its sending limit");
+        break;
+      }
       await prisma.$transaction(async (tx) => {
         const terminal = attempt >= maxAttempts;
         const updated = await tx.notification.updateMany({

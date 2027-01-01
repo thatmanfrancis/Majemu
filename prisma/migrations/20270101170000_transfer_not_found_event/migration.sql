@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "InvoiceEventType" ADD VALUE 'TRANSFER_NOT_FOUND' BEFORE 'PART_PAID';

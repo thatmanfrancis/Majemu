@@ -29,10 +29,12 @@ export async function signInWithPassword(email: string, password: string, secret
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, passwordHash: true, emailVerified: true },
+    select: { id: true, passwordHash: true, emailVerified: true, closedAt: true },
   });
   const valid = await compare(password, user?.passwordHash ?? dummyHash);
   if (!user?.passwordHash || !valid) return { state: "invalid" } as const;
+  // Only someone with the right password learns that the account is closed.
+  if (user.closedAt) return { state: "closed" } as const;
   if (!user.emailVerified) return { state: "unverified" } as const;
 
   return prisma.$transaction(async (tx) => {
@@ -41,9 +43,10 @@ export async function signInWithPassword(email: string, password: string, secret
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
     const current = await tx.user.findUnique({
       where: { id: user.id },
-      select: { email: true, emailVerified: true, passwordHash: true },
+      select: { email: true, emailVerified: true, passwordHash: true, closedAt: true },
     });
     if (!current || current.email !== email || current.passwordHash !== user.passwordHash) return { state: "invalid" } as const;
+    if (current.closedAt) return { state: "closed" } as const;
     if (!current.emailVerified) return { state: "unverified" } as const;
 
     const session = await tx.session.create({

@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Alert, useChange } from "@/components/dash/kit";
 import { requestJson } from "@/lib/client-api";
 
-export function ResetPassword({ email }: { email: string }) {
+/** `signInWith` is Google or Apple, for someone who has no password here. */
+export function ResetPassword({ email, signInWith }: { email: string; signInWith?: string }) {
   const { busy, problem, run } = useChange();
   const [sent, setSent] = useState(false);
   const send = async () => {
@@ -13,6 +14,14 @@ export function ResetPassword({ email }: { email: string }) {
     });
     if (done) setSent(true);
   };
+  if (signInWith) {
+    return (
+      <span>
+        <b>Password</b>
+        <small>You sign in with {signInWith}, so you don’t have a Majemu password.</small>
+      </span>
+    );
+  }
   return (
     <>
       <div className="apart fall">

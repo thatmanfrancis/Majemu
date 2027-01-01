@@ -407,6 +407,7 @@ export function Confirm({
   title,
   children,
   yes,
+  no = "Keep it",
   busy,
   problem,
   onYes,
@@ -415,6 +416,7 @@ export function Confirm({
   title: string;
   children: ReactNode;
   yes: string;
+  no?: string;
   busy: boolean;
   problem?: string;
   onYes: () => void;
@@ -427,7 +429,7 @@ export function Confirm({
       <Alert>{problem}</Alert>
       <div className="row">
         <button type="button" className="light" onClick={onClose}>
-          Keep it
+          {no}
         </button>
         <button type="button" disabled={busy} onClick={onYes}>
           {yes}

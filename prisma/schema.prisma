@@ -87,6 +87,7 @@ enum InvoiceEventType {
   VIEWED
   QUOTE_ACCEPTED
   TRANSFER_REPORTED
+  TRANSFER_NOT_FOUND
   PART_PAID
   PAID
   REMINDER
@@ -127,6 +128,13 @@ model User {
   emailVerified       DateTime?                @map("emailVerifiedAt")
   verificationTokens  EmailVerificationToken[]
   invoiceMessageEdits InvoiceMessageEdit[]
+  campaigns           CampaignEmail[]
+  // Set when Majemu closes the account. Nobody can use it, and 30 days later lib/close-account.ts deletes what is private.
+  closedAt            DateTime?
+  // Set once that is done. The row stays, without a name or an email, because kept invoices need an owner.
+  deletedAt           DateTime?
+
+  @@index([closedAt])
 }
 
 model Business {
@@ -441,6 +449,18 @@ model WebhookLog {
   @@index([processedAt, receivedAt])
 }
 
+// What an admin changed about a plan at /admin/plans. Until somebody saves one, lib/plans.ts has its starting words, and no price.
+model PlanDetails {
+  // One of the keys in lib/plans.ts, which a Subscription keeps in `plan`.
+  key          String   @id
+  name         String
+  summary      String
+  // In kobo. Empty means that the price isn't decided, and the website says so.
+  monthlyPrice BigInt?
+  features     String[]
+  updatedAt    DateTime @updatedAt
+}
+
 model Subscription {
   id              String             @id @default(cuid())
   businessId      String             @unique
@@ -621,14 +641,17 @@ enum WaitlistRole {
 }
 
 model WaitlistEntry {
-  id        String       @id @default(cuid())
+  id        String          @id @default(cuid())
   name      String
-  email     String       @unique
+  email     String          @unique
   country   String
   role      WaitlistRole
   roleOther String?
   useCase   String
-  createdAt DateTime     @default(now())
+  createdAt DateTime        @default(now())
+  // Whether the form said that we send news about Majemu. People who joined before it did agreed only to hear about the launch.
+  newsOk    Boolean         @default(false)
+  campaigns CampaignEmail[]
 
   @@index([createdAt])
 }
@@ -720,4 +743,100 @@ model CommunityCoin {
   @@id([visitorId, slot])
   @@index([ideaId])
   @@index([networkHash, createdAt])
+}
+
+enum RepliesTo {
+  MAJEMU
+  BUSINESS
+}
+
+// What Majemu's admins can change at /admin/settings. There is one row, with id 1, and none until somebody saves.
+model Settings {
+  id                 Int       @id @default(1)
+  repliesTo          RepliesTo
+  contactEmail       String
+  senderName         String
+  // The most emails in 24 hours, for all campaigns together and for the invoices of one business.
+  campaignEmailsADay Int       @default(40)
+  invoiceEmailsADay  Int       @default(50)
+  // For the policies. Empty until Majemu is registered.
+  legalName          String    @default("")
+  registration       String    @default("")
+  address            String    @default("")
+  updatedAt          DateTime  @updatedAt
+}
+
+// When the timer last called the jobs route. There is one row, with id 1.
+model JobRun {
+  id    Int      @id @default(1)
+  ranAt DateTime
+}
+
+enum CampaignAudience {
+  WAITLIST
+  ACCOUNTS
+  EVERYONE
+}
+
+enum CampaignStatus {
+  DRAFT
+  SENDING
+  PAUSED
+  SENT
+}
+
+// One email that an admin writes to many people.
+model Campaign {
+  id          String           @id @default(cuid())
+  subject     String           @default("")
+  body        String           @default("")
+  pictureId   String?
+  picture     EmailPicture?    @relation(fields: [pictureId], references: [id], onDelete: SetNull)
+  audience    CampaignAudience @default(WAITLIST)
+  // News about the launch goes to the whole waitlist. Anything else goes only to the people there who agreed to it.
+  aboutLaunch Boolean          @default(true)
+  status      CampaignStatus   @default(DRAFT)
+  createdAt   DateTime         @default(now())
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  emails      CampaignEmail[]
+
+  @@index([status])
+}
+
+// One person's copy. It points at the person and never holds their address, so removing them also takes them off the campaign.
+model CampaignEmail {
+  id              String         @id @default(cuid())
+  campaignId      String
+  campaign        Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  waitlistEntryId String?
+  waitlistEntry   WaitlistEntry? @relation(fields: [waitlistEntryId], references: [id], onDelete: SetNull)
+  userId          String?
+  user            User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  status          DeliveryStatus @default(PENDING)
+  attemptCount    Int            @default(0)
+  nextAttemptAt   DateTime       @default(now())
+  sentAt          DateTime?
+
+  @@unique([campaignId, waitlistEntryId])
+  @@unique([campaignId, userId])
+  @@index([waitlistEntryId])
+  @@index([userId])
+  @@index([status, nextAttemptAt])
+  @@index([sentAt])
+}
+
+// A picture for an email. The jobs route deletes the ones that no campaign uses.
+model EmailPicture {
+  id          String     @id @default(cuid())
+  contentType String
+  bytes       Bytes
+  createdAt   DateTime   @default(now())
+  campaigns   Campaign[]
+}
+
+// Someone who unsubscribed. The address stays after they leave, so that nobody writes to them again. Always lower case.
+model EmailOptOut {
+  email     String   @id
+  createdAt DateTime @default(now())
 }

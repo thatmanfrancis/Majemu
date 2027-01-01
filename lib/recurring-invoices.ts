@@ -1,4 +1,5 @@
 import "server-only";
+import { openOwner } from "@/lib/close-account";
 import { nextDocumentNumber } from "@/lib/invoice-number";
 import { prisma } from "@/lib/prisma";
 import { publishInvoiceInTransaction } from "@/lib/invoice-sharing";
@@ -18,7 +19,7 @@ export function lagosToday(now: Date) {
 export async function generateRecurringInvoices(now: Date) {
   const today = lagosToday(now);
   const due = await prisma.recurringInvoice.findMany({
-    where: { paused: false, endedAt: null, nextIssueDate: { lte: today } },
+    where: { paused: false, endedAt: null, nextIssueDate: { lte: today }, template: { business: openOwner } },
     orderBy: { nextIssueDate: "asc" },
     take: 25,
     select: { id: true },

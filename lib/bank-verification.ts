@@ -1,5 +1,6 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
+import { openOwner } from "@/lib/close-account";
 import { readMonoAccount, readMonoCredits } from "@/lib/mono";
 import { confirmBankCredit } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
@@ -58,7 +59,7 @@ async function checkAttempt(attempt: Attempt, feed: typeof readBankFeed) {
 export async function checkReportedBankTransfer(token: string, reference: string) {
   if (!process.env.MONO_SECRET_KEY) return "unmatched";
   const attempt = await prisma.paymentAccount.findFirst({
-    where: { ...dueForCheck(new Date()), providerRef: reference, invoice: { publicToken: token } },
+    where: { ...dueForCheck(new Date()), providerRef: reference, invoice: { publicToken: token, business: openOwner } },
     select: attemptFields,
   });
   if (!attempt) return "unmatched";
@@ -75,7 +76,7 @@ export async function verifyReportedBankTransfers() {
   if (!process.env.MONO_SECRET_KEY) return { confirmed: 0, held: 0, failed: 0, enabled: false };
 
   const due = await prisma.paymentAccount.findMany({
-    where: { ...dueForCheck(new Date()), invoice: { business: { monoAccountId: { not: null } } } },
+    where: { ...dueForCheck(new Date()), invoice: { business: { monoAccountId: { not: null }, ...openOwner } } },
     orderBy: [{ bankCheckedAt: { sort: "asc", nulls: "first" } }, { createdAt: "asc" }],
     take: 5,
     select: attemptFields,

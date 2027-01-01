@@ -36,3 +36,16 @@ export async function readMonoCredits(accountId: string) {
     return credit ? [credit] : [];
   });
 }
+
+/** Ends Majemu's access to a bank account for good. One that is already gone counts as done. */
+export async function unlinkMonoAccount(accountId: string) {
+  const secret = process.env.MONO_SECRET_KEY;
+  if (!secret) throw new Error("Mono Connect is not configured");
+  const response = await fetch(`https://api.withmono.com/v2/accounts/${encodeURIComponent(accountId)}/unlink`, {
+    method: "POST",
+    headers: { "mono-sec-key": secret, Accept: "application/json" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!response.ok && response.status !== 404) throw new Error(`Mono returned HTTP ${response.status}`);
+}

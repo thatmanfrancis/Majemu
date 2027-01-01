@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CookieChoicesButton } from "@/components/cookie-notice";
 import { InstallButton } from "@/components/install";
 import { careers, navigation, policies } from "@/components/navigation";
-import { company } from "@/lib/company";
+import { contactEmail } from "@/lib/settings";
 
 const links = (places: typeof navigation) =>
   places.map(({ href, label }) => (
@@ -12,7 +12,8 @@ const links = (places: typeof navigation) =>
     </li>
   ));
 
-export default function Footer() {
+export default async function Footer() {
+  const email = await contactEmail();
   return (
     <footer data-tone="dark">
       <div className="foot">
@@ -47,16 +48,14 @@ export default function Footer() {
               </li>
             </ul>
           </div>
-          {company.email && (
-            <div>
-              <h2>Talk to us</h2>
-              <ul>
-                <li>
-                  <a href={`mailto:${company.email}`}>{company.email}</a>
-                </li>
-              </ul>
-            </div>
-          )}
+          <div>
+            <h2>Talk to us</h2>
+            <ul>
+              <li>
+                <a href={`mailto:${email}`}>{email}</a>
+              </li>
+            </ul>
+          </div>
         </nav>
       </div>
       <p className="made">Built in Nigeria. © {new Date().getFullYear()} Majemu</p>

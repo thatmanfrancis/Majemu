@@ -1,5 +1,5 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
+import type { InvoiceEventType, Prisma } from "@prisma/client";
 import { currentFinancialMonth, getFinancialOverview, getMonthlyFlow, getPaidByClient, getSpending } from "@/lib/financial-overview";
 import { invoiceDetails, serializeInvoice } from "@/lib/invoices";
 import { findRecordedMatch } from "@/lib/payments";
@@ -225,6 +225,9 @@ export type ClientRow = Awaited<ReturnType<typeof getClients>>["clients"][number
 const paymentIn = (meta: Prisma.JsonValue) =>
   meta && typeof meta === "object" && !Array.isArray(meta) && typeof meta.paymentId === "string" ? meta.paymentId : undefined;
 
+/** These events hold their own amount. The others point to a payment. */
+const namesAmount: InvoiceEventType[] = ["TRANSFER_REPORTED", "TRANSFER_NOT_FOUND", "REFUNDED"];
+
 /** The amount a client said they sent. */
 const reportedIn = (meta: Prisma.JsonValue) =>
   meta && typeof meta === "object" && !Array.isArray(meta) && typeof meta.amount === "string" ? BigInt(meta.amount) : undefined;
@@ -344,7 +347,7 @@ export async function getHome(businessId: string, userId: string, month: string,
     drafts,
     reminders,
     monthly,
-    events: events.map(({ metaJson, ...event }) => ({ ...event, amount: event.type === "TRANSFER_REPORTED" || event.type === "REFUNDED" ? reportedIn(metaJson) : paid.get(paymentIn(metaJson) ?? "") })),
+    events: events.map(({ metaJson, ...event }) => ({ ...event, amount: namesAmount.includes(event.type) ? reportedIn(metaJson) : paid.get(paymentIn(metaJson) ?? "") })),
   };
 }
 
@@ -452,7 +455,7 @@ export async function getDocument(businessId: string, id: string) {
     reminders: invoice.reminders,
     events: invoice.events.map(({ metaJson, ...event }) => ({
       ...event,
-      amount: (event.type === "TRANSFER_REPORTED" || event.type === "REFUNDED" ? reportedIn(metaJson) : invoice.payments.find(({ id }) => id === paymentIn(metaJson))?.amount)?.toString(),
+      amount: (namesAmount.includes(event.type) ? reportedIn(metaJson) : invoice.payments.find(({ id }) => id === paymentIn(metaJson))?.amount)?.toString(),
     })),
     edits: invoice.messageEdits,
     /** The times the link was emailed to the client from here. */

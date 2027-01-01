@@ -235,6 +235,7 @@ export default async function Home() {
                 QUOTE_ACCEPTED: `${who} said yes to your quote`,
                 VIEWED: `${who} opened your ${what}`,
                 TRANSFER_REPORTED: `${who} said they sent ${amount ? money(amount, invoice.currency) : "a transfer"}`,
+                TRANSFER_NOT_FOUND: `${amount ? money(amount, invoice.currency) : "A transfer"} from ${who} never came`,
                 PART_PAID: `${who} paid ${amount ? money(amount, invoice.currency) : "part of an invoice"}`,
                 PAID: amount ? `${who} paid ${money(amount, invoice.currency)}` : `${who} paid in full`,
                 REMINDER: `Reminder sent to ${who}`,

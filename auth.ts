@@ -32,6 +32,11 @@ export const { auth, handlers, signIn, signOut } = NextAuth(() => {
     session: { strategy: "database", maxAge: sessionMaxAge },
     ...(process.env.AUTH_URL ? { cookies: { sessionToken: sessionCookie(new URL(process.env.AUTH_URL).protocol === "https:") } } : {}),
     callbacks: {
+      async signIn({ user }) {
+        // Someone new has no row here yet.
+        const known = user.id && await prisma.user.findUnique({ where: { id: user.id }, select: { closedAt: true } });
+        return known && known.closedAt ? "/desk/enter?error=AccountClosed" : true;
+      },
       session({ session, user }) {
         session.user.id = user.id;
         return session;

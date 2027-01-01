@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Contact, PolicyPage, type Chapter } from "@/components/policy-page";
+import { Contact, LegalName, PolicyPage, type Chapter } from "@/components/policy-page";
 import { company } from "@/lib/company";
 import { trialDays } from "@/lib/plans";
 import { pageMetadata } from "@/lib/site";
@@ -17,8 +17,8 @@ const chapters: Chapter[] = [
     title: "The agreement",
     body: (
       <p>
-        These terms are an agreement between you and {company.legalName ?? "the team behind getmajemu.com"}. By using Majemu, you accept them. If you use Majemu
-        for a business, you confirm that you’re allowed to accept them for that business. You must be at least 18.
+        These terms are an agreement between you and <LegalName otherwise="Majemu (“we”)">{(name) => `${name}, which runs Majemu (“we”)`}</LegalName>, based in{" "}
+        {company.location}. By using Majemu, you accept them. If you use Majemu for a business, you confirm that you’re allowed to accept them for that business. You must be at least 18.
       </p>
     ),
   },

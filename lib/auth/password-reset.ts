@@ -4,6 +4,10 @@ import { hash } from "bcryptjs";
 import { sendEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 
+/** "Google", "Apple" or "Apple or Google". */
+export const signInNames = (accounts: { provider: string }[]) =>
+  [...new Set(accounts.map(({ provider }) => provider[0].toUpperCase() + provider.slice(1)))].sort().join(" or ");
+
 function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -18,8 +22,8 @@ export async function sendPasswordResetEmail(email: string) {
     const issued = await prisma.$transaction(async (tx) => {
       // Serialize issuance so concurrent requests cannot bypass the per-account cooldown.
       await tx.$queryRaw`SELECT id FROM "User" WHERE email = ${email} FOR UPDATE`;
-      const user = await tx.user.findUnique({ where: { email } });
-      if (!user?.passwordHash) return false;
+      const user = await tx.user.findUnique({ where: { email }, include: { accounts: { select: { provider: true } } } });
+      if (!user || (!user.passwordHash && !user.accounts.length)) return false;
 
       const now = new Date();
       const recent = await tx.passwordResetToken.findFirst({
@@ -30,10 +34,16 @@ export async function sendPasswordResetEmail(email: string) {
       await tx.passwordResetToken.create({
         data: { userId: user.id, email, tokenHash, createdAt: now, expiresAt: new Date(now.getTime() + 30 * 60_000) },
       });
-      return true;
+      // Without a password the token can't be used, and only holds back another email for a minute.
+      return user.passwordHash ? "link" : signInNames(user.accounts);
     });
 
     if (!issued) return;
+    if (issued !== "link") {
+      const enter = new URL("/desk/enter", AUTH_URL);
+      await sendEmail(email, "How you sign in to Majemu", `You sign in to Majemu with ${issued}, so there’s no password to reset.\n\nSign in here: ${enter}\n\nIf you didn’t ask for this, ignore this email.`);
+      return;
+    }
     const url = new URL("/desk/renew", AUTH_URL);
     // The client reads the fragment and sends the secret in the POST body.
     url.hash = new URLSearchParams({ token }).toString();

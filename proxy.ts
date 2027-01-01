@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
-const hidden = /^\/(desk|api\/auth|api\/workspaces)([/.]|$)/;
+const hidden = /^\/(desk|admin|api\/auth|api\/workspaces|api\/admin)([/.]|$)/;
 const cookieName = "majemu_desk";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const same = (one: string, other: string) => timingSafeEqual(Buffer.from(digest(one)), Buffer.from(digest(other)));

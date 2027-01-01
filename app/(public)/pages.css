@@ -1383,6 +1383,12 @@
     font-size: 15px;
     color: #4a4a4a;
   }
+  .policy-top.stop {
+    min-height: 62vh;
+  }
+  .stop .btn {
+    margin-top: 24px;
+  }
   .policy-top .object {
     flex: none;
     width: clamp(90px, 11vw, 150px);

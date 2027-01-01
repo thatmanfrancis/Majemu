@@ -363,6 +363,7 @@ export function InvoicePage({
                   QUOTE_ACCEPTED: `${client.name} said yes to your price`,
                   VIEWED: `First opened by ${client.name}`,
                   TRANSFER_REPORTED: `${client.name} said they sent ${amount ? show(amount) : "a transfer"}`,
+                  TRANSFER_NOT_FOUND: `You said ${amount ? show(amount) : "the transfer"} never came`,
                   PART_PAID: paid,
                   PAID: `${paid}, in full`,
                   REMINDER: "Reminder sent by email",

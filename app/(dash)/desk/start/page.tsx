@@ -29,6 +29,11 @@ export default async function StartPage() {
         </Link>
         <Picture name="paper" priority />
         <h1>{businesses.length ? "Add another business." : "Name your business."}</h1>
+        {user.runsMajemu && !businesses.length && (
+          <Link className="light" style={{ position: "relative", zIndex: 1 }} href="/admin">
+            Open Majemu admin
+          </Link>
+        )}
       </section>
       <BusinessForm />
     </main>

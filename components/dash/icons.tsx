@@ -69,6 +69,14 @@ const glyphs = {
     body: <><circle cx="15.5" cy="7.5" r="3"/><circle cx="8.5" cy="16.5" r="3"/></>,
     detail: <path className="edge" d="M3.8 7.5h8.5M18.7 7.5h1.5M3.8 16.5h1.5M11.7 16.5h8.5"/>,
   },
+  mail: {
+    body: <><path d="M3.2 8.2a3 3 0 0 1 3-3h11.6a3 3 0 0 1 3 3v7.6a3 3 0 0 1-3 3H6.2a3 3 0 0 1-3-3z"/></>,
+    detail: <path d="M7 9.3l3.7 2.8c.8.6 1.8.6 2.6 0L17 9.3"/>,
+  },
+  shop: {
+    body: <><path d="M4.8 10.5h14.400v7.2a2.8 2.8 0 0 1-2.8 2.8H7.6a2.8 2.8 0 0 1-2.8-2.8z"/><path d="M6.3 3.7h11.400c.7 0 1.3.4 1.6 1l1.400 3.2c.5 1.3-.4 2.6-1.8 2.6H5.100c-1.400 0-2.3-1.3-1.8-2.6l1.400-3.2c.3-.6.900-1 1.6-1z"/></>,
+    detail: <path d="M9.8 20.3v-3.6a2.2 2.2 0 0 1 4.400 0v3.6"/>,
+  },
 } satisfies Record<string, { body: ReactNode; detail?: ReactNode }>;
 export type GlyphName = keyof typeof glyphs;
 

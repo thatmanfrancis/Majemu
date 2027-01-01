@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { auth } from "@/auth";
+import { runsMajemu } from "@/lib/admin/access";
 import { resolveInvoiceStyle } from "@/lib/invoices";
 import { prisma } from "@/lib/prisma";
 import { joinInvitedTeams } from "@/lib/team";
@@ -17,8 +18,13 @@ export type Role = "OWNER" | "ADMIN" | "STAFF";
 export const getSession = cache(async () => {
   const session = await auth();
   if (!session?.user?.id) redirect("/desk/enter");
-  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { id: true, name: true, email: true, emailVerified: true } });
+  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { id: true, name: true, email: true, emailVerified: true, closedAt: true } });
   if (!user) redirect("/desk/enter");
+  if (user.closedAt) {
+    // Closing already signs everyone out. This catches a sign-in that finished at the same moment.
+    await prisma.session.deleteMany({ where: { userId: user.id } });
+    redirect("/desk/enter?error=AccountClosed");
+  }
 
   const findRows = () => prisma.business.findMany({
     where: workspaceAccess(user.id, "read"),
@@ -34,7 +40,7 @@ export const getSession = cache(async () => {
   // Someone invited after they confirmed their email, or whose invite was missed then, joins here.
   if (!rows.length && user.emailVerified && user.email && await joinInvitedTeams(prisma, user.id, user.email)) rows = await findRows();
   return {
-    user: { id: user.id, name: user.name || user.email?.split("@")[0] || "You", email: user.email ?? "", verified: Boolean(user.emailVerified) },
+    user: { id: user.id, name: user.name || user.email?.split("@")[0] || "You", email: user.email ?? "", verified: Boolean(user.emailVerified), runsMajemu: runsMajemu(user) },
     businesses: rows.map(({ ownerId, members, defaultVatPct, invoiceStyle, ...profile }) => {
       const role: Role = ownerId === user.id ? "OWNER" : (members[0]?.role ?? "STAFF");
       return {

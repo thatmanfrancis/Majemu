@@ -96,9 +96,14 @@ export default async function InvoicePage({ params }: Props) {
               ))}
             </ul>
           )}
-          {!quote && !paid && waiting && (
+          {!quote && !paid && !invoice.closed && waiting && (
             <p className="told">
               You said you sent {waiting}. {seller.name} is checking.
+            </p>
+          )}
+          {!quote && !paid && !invoice.closed && invoice.missing && (
+            <p className="told">
+              {seller.name} looked and hasn’t received your {show(invoice.missing)} yet. Check your bank app. Once it’s sent, tell them again here.
             </p>
           )}
           {!quote &&
@@ -114,9 +119,11 @@ export default async function InvoicePage({ params }: Props) {
                 receipt={receiptLink(payments.at(-1)?.receiptPath ?? null)}
               />
             ) : (
-              <p className="told">Ask {seller.name} how they would like to be paid.</p>
+              <p className="told">
+                {invoice.closed && `${seller.name} no longer uses Majemu. `}Ask {invoice.closed ? "them" : seller.name} how they would like to be paid.
+              </p>
             ))}
-          {quote && !ended && <AcceptQuote token={token} seller={seller.name} price={show(invoice.total)} accepted={Boolean(invoice.acceptedAt)} />}
+          {quote && !ended && !invoice.closed && <AcceptQuote token={token} seller={seller.name} price={show(invoice.total)} accepted={Boolean(invoice.acceptedAt)} />}
         </section>
 
         <div className="rest">

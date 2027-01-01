@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { company } from "@/lib/company";
 
 export const siteUrl = "https://getmajemu.com";
 export const siteDescription =
@@ -28,16 +27,16 @@ export function pageMetadata({ path, title, description, picture }: PublicPage):
 
 const organization = { "@id": `${siteUrl}/#organization` };
 
-export const siteGraph = [
+export const siteGraph = ({ contactEmail: email, legalName }: { contactEmail: string; legalName: string }) => [
   {
     "@type": "Organization",
     ...organization,
     name: "Majemu",
-    ...(company.legalName && { legalName: company.legalName }),
+    ...(legalName && { legalName }),
     url: siteUrl,
     logo: `${siteUrl}/icons/512.png`,
     description: siteDescription,
-    ...(company.email && { email: company.email }),
+    email,
     areaServed: { "@type": "Country", name: "Nigeria" },
   },
   { "@type": "WebSite", "@id": `${siteUrl}/#website`, url: siteUrl, name: "Majemu", inLanguage: "en-NG", publisher: organization },

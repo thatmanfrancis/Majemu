@@ -1,9 +1,10 @@
 import "server-only";
 import type { Expense, Prisma } from "@prisma/client";
+import { openOwner } from "@/lib/close-account";
 import type { ExpenseInput } from "@/validations/expenses";
 
 export function expenseRecordingAccess(userId: string): Prisma.BusinessWhereInput {
-  return { OR: [{ ownerId: userId }, { members: { some: {
+  return { ...openOwner, OR: [{ ownerId: userId }, { members: { some: {
     userId, OR: [{ role: "ADMIN" }, { canRecordExpenses: true }],
   } } }] };
 }

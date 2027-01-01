@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { JobList } from "@/components/job-list";
 import { StructuredData } from "@/components/structured-data";
-import { company } from "@/lib/company";
+import { contactEmail } from "@/lib/settings";
 import { breadcrumbs, pageMetadata } from "@/lib/site";
 
 export const metadata = pageMetadata({
@@ -11,7 +11,7 @@ export const metadata = pageMetadata({
   picture: "careers",
 });
 
-export default function Page() {
+export default async function Page() {
   return (
     <>
       <StructuredData graph={[breadcrumbs("/careers", "Careers")]} />
@@ -30,7 +30,7 @@ export default function Page() {
             <h2>Don’t see your role?</h2>
             <p>Tell us who you are and what you’re good at.</p>
           </div>
-          <a className="btn hollow" href={`mailto:${company.email}`}>
+          <a className="btn hollow" href={`mailto:${await contactEmail()}`}>
             Introduce yourself
           </a>
         </div>

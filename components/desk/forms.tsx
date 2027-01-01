@@ -292,7 +292,7 @@ export function RecoverForm() {
         }
       >
         <p className="lead" role="status">
-          If <strong>{sentTo}</strong> has an account, a link is on its way there. It works for 30 minutes.
+          If <strong>{sentTo}</strong> has an account, an email is on its way there. The link in it works for 30 minutes.
         </p>
         <Link className="go" href="/desk/enter">
           Back to sign in

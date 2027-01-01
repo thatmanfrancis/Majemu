@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { today } from "@/lib/dash/display";
+import { openOwner } from "@/lib/close-account";
 import { invoiceDetails, serializeInvoice } from "@/lib/invoices";
 import { prisma } from "@/lib/prisma";
 import { plannedReminders } from "@/lib/reminder-schedule";
@@ -159,9 +160,15 @@ export async function getSharedInvoice(token: string) {
       balance: true,
       message: true,
       bankTransferDetails: true,
+      business: { select: { owner: { select: { closedAt: true } } } },
       receiptChannels: true,
       clientSnapshot: true,
-      events: { where: { type: "QUOTE_ACCEPTED" }, take: 1, select: { createdAt: true } },
+      events: {
+        where: { type: { in: ["QUOTE_ACCEPTED", "TRANSFER_REPORTED", "TRANSFER_NOT_FOUND", "PART_PAID", "PAID"] } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 1,
+        select: { type: true, createdAt: true, metaJson: true },
+      },
       paymentAccounts: {
         where: { provider: "DIRECT_BANK", checkoutState: { in: ["REPORTED", "REVIEW"] } },
         select: { expectedAmount: true },
@@ -187,6 +194,9 @@ export async function getSharedInvoice(token: string) {
   const snapshot = issuedInvoiceSchema.safeParse(invoice.issuedSnapshot);
   if (!snapshot.success) return null;
 
+  // Quotes only ever have the first kind of event, and invoices only the others.
+  const [last] = invoice.events;
+  const closed = Boolean(invoice.business.owner.closedAt);
   const progressByPosition = new Map(invoice.installments.map((installment) => [installment.position, installment]));
   return {
     ...snapshot.data,
@@ -208,8 +218,12 @@ export async function getSharedInvoice(token: string) {
     balance: invoice.balance.toString(),
     message: invoice.message,
     messageHistory: invoice.messageEdits,
-    acceptedAt: invoice.events[0]?.createdAt ?? null,
-    canTransfer: snapshot.data.currency === "NGN" && bankTransferDetailsSchema.safeParse(invoice.bankTransferDetails).success,
+    acceptedAt: last?.type === "QUOTE_ACCEPTED" ? last.createdAt : null,
+    /** What the business looked for and didn't get, until the client reports it again or a payment comes in. */
+    missing: last?.type === "TRANSFER_NOT_FOUND" ? (last.metaJson as { amount: string }).amount : null,
+    /** The business closed its account, so nobody there can answer here any more. */
+    closed,
+    canTransfer: !closed && snapshot.data.currency === "NGN" && bankTransferDetailsSchema.safeParse(invoice.bankTransferDetails).success,
     /** What the client says they sent and the business hasn't confirmed. */
     reported: invoice.paymentAccounts.map(({ expectedAmount }) => expectedAmount.toString()),
     emailsReceipts: invoice.receiptChannels.includes("EMAIL") && hasEmail(invoice.clientSnapshot),
@@ -229,7 +243,7 @@ export async function acceptQuote(token: string) {
     // Two taps at the same time wait for each other here, so only the first is recorded.
     const [locked] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Invoice" WHERE "publicToken" = ${token}::uuid FOR UPDATE`;
     const quote = locked && await tx.invoice.findFirst({
-      where: { id: locked.id, type: "QUOTE", status: "SENT", sentAt: { not: null } },
+      where: { id: locked.id, type: "QUOTE", status: "SENT", sentAt: { not: null }, business: openOwner },
       select: {
         id: true, businessId: true, dueDate: true, issuedSnapshot: true,
         business: { select: { owner: { select: { email: true } } } },

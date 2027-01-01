@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { signInWithPassword } from "@/lib/auth/credentials";
+import { accountClosed } from "@/lib/close-account";
 import { sessionCookie } from "@/lib/auth/session";
 import { loginSchema } from "@/validations/auth";
 
@@ -35,6 +36,9 @@ export async function POST(request: Request) {
     }
     if (result.state === "invalid") {
       return NextResponse.json({ message: "That email and password don’t match. Check both and try again.", state: "invalid" }, { status: 401 });
+    }
+    if (result.state === "closed") {
+      return NextResponse.json({ message: await accountClosed(), state: "closed" }, { status: 403 });
     }
     if (result.state === "unverified") {
       return NextResponse.json({ message: "Confirm your email before you sign in.", state: "unverified" }, { status: 403 });

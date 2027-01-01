@@ -3,6 +3,7 @@ import { Closing, RisingHeading } from "@/components/closing";
 import { FeatureTiles, type Feature } from "@/components/feature-tiles";
 import { StructuredData } from "@/components/structured-data";
 import { WaitlistButton } from "@/components/waitlist-dialog";
+import { publicDetails } from "@/lib/settings";
 import { pageMetadata, questionsGraph, siteDescription, siteGraph, siteUrl } from "@/lib/site";
 
 export const metadata = pageMetadata({
@@ -92,11 +93,11 @@ const questions = [
   { question: "Can clients pay by card?", answer: "Not yet. Majemu is starting with bank transfers in naira." },
 ];
 
-export default function Home() {
+export default async function Home() {
   return (
     <>
       <StructuredData graph={[
-          ...siteGraph,
+          ...siteGraph(await publicDetails()),
           {
             "@type": "SoftwareApplication",
             name: "Majemu",

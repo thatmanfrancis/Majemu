@@ -2,7 +2,8 @@ import { PricingAnswers, type Answer } from "@/components/pricing-answers";
 import { StructuredData } from "@/components/structured-data";
 import { TurningObject } from "@/components/turning-object";
 import { WaitlistButton } from "@/components/waitlist-dialog";
-import { plans, trialDays } from "@/lib/plans";
+import { getPlans } from "@/lib/plan-details";
+import { naira, trialDays } from "@/lib/plans";
 import { breadcrumbs, pageMetadata, questionsGraph } from "@/lib/site";
 
 export const metadata = pageMetadata({
@@ -12,8 +13,7 @@ export const metadata = pageMetadata({
   picture: "pricing",
 });
 
-const priced = plans.every(({ price }) => price);
-const questions: Answer[] = [
+const answers = (priced: boolean): Answer[] => [
   {
     question: `What happens after the ${trialDays} days?`,
     answer: "You choose whether to pay. We’ll email you before the trial ends, and we never charge you without your say. If you stop, you can still open what you’ve sent.",
@@ -30,7 +30,9 @@ const Tick = () => (
   </svg>
 );
 
-export default function Page() {
+export default async function Page() {
+  const plans = await getPlans();
+  const questions = answers(plans.every(({ price }) => price !== null));
   return (
     <>
       <StructuredData graph={[breadcrumbs("/pricing", "Pricing"), questionsGraph(questions)]} />
@@ -42,12 +44,12 @@ export default function Page() {
         <TurningObject name="coins" alt="Three thick naira coins, one white, one black and one grey" sizes="(max-width: 820px) 110vw, 1240px" />
         {/* Each plan has the colour of the coin above it. */}
         <div className="plans">
-          {plans.map(({ name, summary, price, per, features }, index) => (
-            <article key={name}>
+          {plans.map(({ key, name, summary, price, features }, index) => (
+            <article key={key}>
               <h2>{name}</h2>
               <p>{summary}</p>
               <p className="price">Free for {trialDays} days</p>
-              <p className="per">{price ? `Then ${price} ${per}` : "Then a price we’ll share before we open"}</p>
+              <p className="per">{price !== null ? `Then ${naira(price)} a month` : "Then a price we’ll share before we open"}</p>
               <WaitlistButton className={index ? "btn" : "btn dark"} about={`The ${name} plan`}>
                 Join the waitlist
               </WaitlistButton>

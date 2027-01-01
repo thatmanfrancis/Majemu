@@ -1,12 +1,16 @@
 import { jobs } from "@/lib/careers";
-import { company } from "@/lib/company";
-import { plans, trialDays } from "@/lib/plans";
+import { getPlans } from "@/lib/plan-details";
+import { naira, trialDays } from "@/lib/plans";
+import { contactEmail } from "@/lib/settings";
 import { siteDescription, siteUrl } from "@/lib/site";
 
 export const dynamic = "force-static";
+// Like the public pages, in case another copy of the app is where the contact address was changed.
+export const revalidate = 300;
 
 /** A plain summary for AI assistants, following llmstxt.org. Keep it true to what the site says. */
-export function GET() {
+export async function GET() {
+  const plans = await getPlans();
   const text = `# Majemu
 
 > ${siteDescription}
@@ -24,7 +28,7 @@ Majemu isn't open yet. People can join the waitlist at ${siteUrl}/#waitlist.
 
 Every plan starts with a free trial of ${trialDays} days.
 
-${plans.map(({ name, summary, price, per, features }) => `- ${name}: ${summary} ${price ? `${price} ${per}` : "Price not announced yet"}. Includes ${features.join(", ")}.`).join("\n")}
+${plans.map(({ name, summary, price, features }) => `- ${name}: ${summary} ${price !== null ? `${naira(price)} a month` : "Price not announced yet"}. Includes ${features.join(", ")}.`).join("\n")}
 
 Each plan includes everything in the one before it.
 
@@ -41,6 +45,8 @@ Each plan includes everything in the one before it.
 - [Privacy policy](${siteUrl}/privacy)
 - [Terms and conditions](${siteUrl}/terms)
 - [Refund policy](${siteUrl}/refunds)
-${company.email ? `\nContact: ${company.email}\n` : ""}`;
+
+Contact: ${await contactEmail()}
+`;
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }

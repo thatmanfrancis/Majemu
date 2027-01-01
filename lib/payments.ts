@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type PaymentMethod } from "@prisma/client";
+import { money } from "@/lib/dash/display";
 import { prisma } from "@/lib/prisma";
 import { workspaceAccess } from "@/lib/workspaces";
 import { bankTransferDetailsSchema } from "@/validations/bank-transfer";
@@ -22,8 +23,9 @@ type PossibleMatch = { amount: string; reference?: string; paidAt?: Date | null 
 
 export async function beginBankTransfer(token: string, scope: "NEXT_INSTALLMENT" | "FULL_BALANCE"): Promise<ApiResult> {
   return prisma.$transaction(async (tx) => {
-    const found = await tx.invoice.findUnique({ where: { publicToken: token }, select: { id: true } });
+    const found = await tx.invoice.findUnique({ where: { publicToken: token }, select: { id: true, business: { select: { owner: { select: { closedAt: true } } } } } });
     if (!found) return { status: 404, message: "Invoice not found." };
+    if (found.business.owner.closedAt) return { status: 409, message: "This business no longer uses Majemu. Ask them how they would like to be paid." };
 
     await lockInvoice(tx, found.id);
     const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: found.id }, select: invoicePaymentSelect });
@@ -84,9 +86,22 @@ export async function reportBankTransfer(token: string, reference: string): Prom
       select: { invoiceId: true, expectedAmount: true },
     });
     if (transfer) {
-      await tx.invoiceEvent.create({ data: {
+      const event = await tx.invoiceEvent.create({ data: {
         invoiceId: transfer.invoiceId, type: "TRANSFER_REPORTED", metaJson: { reference, amount: transfer.expectedAmount.toString() },
       } });
+      await tellOwner(tx, transfer.invoiceId, {
+        event: reportedEmail, reference, key: event.id,
+        write: ({ client, number, currency }) => {
+          const amount = money(transfer.expectedAmount, currency);
+          return {
+            subject: `${client} says they sent ${amount}`,
+            lines: [
+              `${client} says they sent ${amount} for invoice ${number}. Their reference is ${reference}.`,
+              "Look for it in your bank, then tell Majemu if it came or not:",
+            ],
+          };
+        },
+      });
     }
     return Boolean(transfer);
   });
@@ -96,6 +111,33 @@ export async function reportBankTransfer(token: string, reference: string): Prom
   if (awaitingConfirmation.some((state) => state === existing?.checkoutState)) return { status: 202, state: "AWAITING_CONFIRMATION" };
   if (existing?.checkoutState === "CONFIRMED") return { status: 200, state: "CONFIRMED" };
   return { status: 404, message: "Transfer reference not found." };
+}
+
+const reportedEmail = "transfer_reported";
+
+/** Queues an email to the owner about a transfer, with a link to the invoice. */
+async function tellOwner(tx: Prisma.TransactionClient, invoiceId: string, { event, reference, key, write }: {
+  event: string; reference: string; key: string;
+  write: (invoice: { client: string; number: string; currency: string }) => { subject: string; lines: string[] };
+}) {
+  const invoice = await tx.invoice.findUniqueOrThrow({
+    where: { id: invoiceId },
+    select: { businessId: true, number: true, currency: true, client: { select: { name: true } }, business: { select: { owner: { select: { email: true } } } } },
+  });
+  const recipient = invoice.business.owner.email;
+  if (!recipient) return;
+  await tx.notification.create({ data: {
+    businessId: invoice.businessId, invoiceId, channel: "EMAIL", recipient, event, nextAttemptAt: new Date(), deduplicationKey: `${event}:${key}`,
+    payload: { number: invoice.number, reference, deskPath: `/desk/invoices/${invoiceId}`, ...write({ ...invoice, client: invoice.client.name }) },
+  } });
+}
+
+/** Once a transfer has an answer, an email that still waits to ask about it would only confuse the owner. */
+async function stopAsking(tx: Prisma.TransactionClient, invoiceId: string, reference: string) {
+  await tx.notification.updateMany({
+    where: { invoiceId, event: reportedEmail, status: "PENDING", payload: { path: ["reference"], equals: reference } },
+    data: { status: "CANCELED" },
+  });
 }
 
 const invoicePaymentSelect = {
@@ -279,6 +321,7 @@ export async function recordManualPayment(workspaceId: string, invoiceId: string
       const result = await postPayment(tx, invoice, { amount, paidAt, method: input.method, manual: { userId, requestId: input.requestId, separate: input.separatePayment }, transfer });
       if (result.status === 201 && transfer) {
         await tx.paymentAccount.update({ where: { id: transfer.id }, data: { checkoutState: "CONFIRMED" } });
+        await stopAsking(tx, invoiceId, input.transferReference!);
       }
       return result;
     });
@@ -314,6 +357,7 @@ export async function answerTransferReview(workspaceId: string, invoiceId: strin
           await tx.payment.update({ where: { id: recorded.id }, data: { paymentAccountId: attempt.id } });
         }
         await tx.paymentAccount.update({ where: { id: attempt.id }, data: { checkoutState: "CONFIRMED" } });
+        await stopAsking(tx, invoiceId, attempt.providerRef);
         return { status: 200, balance: invoice.balance.toString() };
       }
 
@@ -335,6 +379,30 @@ export async function answerTransferReview(workspaceId: string, invoiceId: strin
     }
     throw error;
   }
+}
+
+/**
+ * The business looked and the money never came. The same reference opens again, so the client can report it
+ * once they have really sent it, and the business can still record it if it turns up late.
+ */
+export async function markTransferMissing(workspaceId: string, invoiceId: string, userId: string, reference: string): Promise<ApiResult> {
+  return prisma.$transaction(async (tx) => {
+    const workspace = await tx.business.findFirst({ where: { id: workspaceId, ...workspaceAccess(userId, "manage") }, select: { id: true } });
+    if (!workspace) return { status: 404, message: "Invoice not found." };
+    // The bank check takes the same lock, so a transfer can't be found and missing at once.
+    await lockInvoice(tx, invoiceId);
+    const [transfer] = await tx.paymentAccount.updateManyAndReturn({
+      where: { invoiceId, invoice: { businessId: workspaceId }, provider: directProvider, providerRef: reference, checkoutState: "REPORTED" },
+      data: { checkoutState: "READY", bankCheckedAt: null },
+      select: { expectedAmount: true },
+    });
+    if (!transfer) return { status: 409, message: "This transfer is no longer waiting for an answer." };
+    await tx.invoiceEvent.create({ data: {
+      invoiceId, type: "TRANSFER_NOT_FOUND", metaJson: { reference, amount: transfer.expectedAmount.toString(), recordedById: userId },
+    } });
+    await stopAsking(tx, invoiceId, reference);
+    return { status: 200 };
+  });
 }
 
 export async function confirmBankCredit(input: {
@@ -359,6 +427,20 @@ export async function confirmBankCredit(input: {
           where: { id: attempt.id },
           data: { checkoutState: "REVIEW", heldTransactionId: input.transactionId, heldPaidAt: input.paidAt },
         });
+        await stopAsking(tx, input.invoiceId, attempt.providerRef);
+        await tellOwner(tx, input.invoiceId, {
+          event: "transfer_review", reference: attempt.providerRef, key: attempt.id,
+          write: ({ client, number, currency }) => {
+            const amount = money(input.amount, currency);
+            return {
+              subject: `Is this the same ${amount}?`,
+              lines: [
+                `We found ${amount} from ${client} in your bank for invoice ${number}. You already recorded a payment of that amount.`,
+                "Tell us if it’s the same money or a second payment:",
+              ],
+            };
+          },
+        });
         return "held";
       }
 
@@ -369,6 +451,20 @@ export async function confirmBankCredit(input: {
       });
       if (result.status !== 201) return "unmatched";
       await tx.paymentAccount.update({ where: { id: attempt.id }, data: { checkoutState: "CONFIRMED" } });
+      await stopAsking(tx, input.invoiceId, attempt.providerRef);
+      await tellOwner(tx, input.invoiceId, {
+        event: "transfer_confirmed", reference: attempt.providerRef, key: attempt.id,
+        write: ({ client, number, currency }) => {
+          const amount = money(input.amount, currency);
+          return {
+            subject: `${client} paid ${amount}`,
+            lines: [
+              `We found ${amount} from ${client} in your bank and recorded it on invoice ${number}.`,
+              result.balance === "0" ? "That’s all of it. See the invoice:" : `${money(result.balance!, currency)} is left to pay. See the invoice:`,
+            ],
+          };
+        },
+      });
       return "confirmed";
     });
   } catch (error) {

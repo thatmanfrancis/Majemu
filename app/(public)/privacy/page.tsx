@@ -1,5 +1,5 @@
 import { CookieChoicesButton } from "@/components/cookie-notice";
-import { Contact, PolicyPage, type Chapter } from "@/components/policy-page";
+import { Contact, LegalName, PolicyPage, type Chapter } from "@/components/policy-page";
 import { company } from "@/lib/company";
 import { pageMetadata } from "@/lib/site";
 
@@ -17,8 +17,8 @@ const chapters: Chapter[] = [
     body: (
       <>
         <p>
-          Majemu is run by {company.legalName ?? "the team behind getmajemu.com"}. This policy explains how we handle personal information on our website, in
-          Majemu accounts and on the invoice links that businesses share.
+          <LegalName>{(name) => `Majemu is run by ${name}. `}</LegalName>Majemu (“we”) is based in {company.location}. This policy explains how we handle personal
+          information on our website, in Majemu accounts and on the invoice links that businesses share.
         </p>
         <p>
           <b>If a business sent you an invoice,</b> that business decides what goes on it, and we store and show it on their behalf. If something on it is
@@ -76,15 +76,17 @@ const chapters: Chapter[] = [
             <b>To provide our service:</b> running your account, invoices, reminders and receipts.
           </li>
           <li>
-            <b>With your consent:</b> managing the waitlist, and checking your connected bank for payments. You can withdraw it at any time.
+            <b>With your consent:</b> managing the waitlist, emailing you about it and about news from Majemu, and checking your connected bank for payments. You can withdraw it at any time.
           </li>
           <li>
-            <b>For our legitimate interests:</b> keeping Majemu secure, fixing problems, reading your ideas and considering job applications.
+            <b>For our legitimate interests:</b> keeping Majemu secure, fixing problems, reading your ideas, considering job applications, and emailing
+            account holders about what’s new in Majemu.
           </li>
           <li>
             <b>To meet legal duties:</b> keeping the records the law requires.
           </li>
         </ul>
+        <p>Every email with news about Majemu has a link to unsubscribe. We still send the ones you need, such as invoices, receipts and sign-in codes.</p>
       </>
     ),
   },
@@ -140,13 +142,17 @@ const chapters: Chapter[] = [
           <b>Waitlist details:</b> until the waitlist ends or you ask us to remove them.
         </li>
         <li>
-          <b>Account and business records:</b> while your account is open, and afterwards only where the law requires it.
+          <b>Account and business records:</b> while your account is open, and for 30 days after it closes, so that a mistake can be undone. After that, only where
+          the law requires it.
         </li>
         <li>
-          <b>Sent invoices and receipts:</b> these are a record for both sides, so they can’t be edited. Contact us if one needs to come down.
+          <b>Sent invoices and receipts:</b> these are a record for both sides, so they can’t be edited, and they stay after an account closes. Contact us if one needs to come down.
         </li>
         <li>
           <b>Community coins and ideas:</b> until you take your coins back, or ask us to remove your idea.
+        </li>
+        <li>
+          <b>Unsubscribes:</b> if you unsubscribe, we keep your email address on a list so that we don’t send you news again.
         </li>
         <li>
           <b>Job applications:</b> for as long as we need them to fill the role.

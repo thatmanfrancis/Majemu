@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Day } from "@/components/dash/day";
-import { Alert, Amount, Choice, Drawer, Moment, Problem, Text, useChange } from "@/components/dash/kit";
+import { Alert, Amount, Choice, Confirm, Drawer, Moment, Problem, Text, useChange } from "@/components/dash/kit";
 import { RequestError, requestJson } from "@/lib/client-api";
 import type { Document } from "@/lib/dash/data";
 import { methods, money, readAmount, showMoment, today } from "@/lib/dash/display";
@@ -28,6 +28,7 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
   const { busy, problem, run, setProblem } = useChange();
   const [form, setForm] = useState<Transfer | "other">();
   const [question, setQuestion] = useState<Question>();
+  const [missing, setMissing] = useState<Transfer>();
   const [done, setDone] = useState<{ amount: string; receiptId?: string | null; left: string }>();
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("TRANSFER");
@@ -76,6 +77,14 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
     return samePayment ? "Matched. The balance stays the same." : "Recorded as a second payment.";
   };
 
+  const neverCame = async (transfer: Transfer) => {
+    const told = await run(async () => {
+      await requestJson(`${endpoint}/missing`, { method: "POST", body: { transferReference: transfer.reference } });
+      return "Noted. It isn’t waiting any more.";
+    });
+    if (told) setMissing(undefined);
+  };
+
   const submit = () =>
     run(async () => {
       const transfer = form === "other" ? undefined : form;
@@ -119,15 +128,22 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
       </button>
     </>
   );
-  const received = (transfer: Transfer) => (
-    <button type="button" className="button" onClick={() => open(transfer)}>
-      Money received
-    </button>
-  );
   const canConfirmIt = ({ amount: sent }: Transfer) => canManage && BigInt(sent) <= balance;
+  const didItCome = (transfer: Transfer) => (
+    <>
+      <button type="button" className="light" onClick={() => (setProblem(""), setMissing(transfer))}>
+        It never came
+      </button>
+      {canConfirmIt(transfer) && (
+        <button type="button" className="button" onClick={() => open(transfer)}>
+          Money received
+        </button>
+      )}
+    </>
+  );
   // A phone has the answer at the bottom of the screen when there is only one question. With more, each keeps its own buttons.
   const actions =
-    canManage && held.length + reported.length === 1 && (held.length ? whichPayment(held[0]) : canConfirmIt(reported[0]) ? received(reported[0]) : undefined);
+    canManage && held.length + reported.length === 1 && (held.length ? whichPayment(held[0]) : didItCome(reported[0]));
 
   const waiting = (held.length > 0 || reported.length > 0 || started.length > 0) && (
     <div className="asks">
@@ -158,7 +174,7 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
                 {tooMuch && " This is more than what’s left to pay. Check your bank for an extra payment."}
               </small>
             </div>
-            {canConfirm && <div className={actions ? "moved" : undefined}>{received(transfer)}</div>}
+            {canManage && <div className={actions ? "row moved" : "row"}>{didItCome(transfer)}</div>}
           </section>
         );
       })}
@@ -177,7 +193,7 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
           )}
         </section>
       ))}
-      {!form && <Alert>{problem}</Alert>}
+      {!form && !missing && <Alert>{problem}</Alert>}
     </div>
   );
 
@@ -251,6 +267,11 @@ export function usePayments({ endpoint, invoice, canManage }: { endpoint: string
             form !== "other" && <p className="soft">Only confirm once you’ve seen it in your bank.</p>
           )}
         </Drawer>
+      )}
+      {missing && (
+        <Confirm title={`No ${show(missing.amount)} in your bank?`} yes="It never came" no="Look again" busy={busy} problem={problem} onClose={() => (setProblem(""), setMissing(undefined))} onYes={() => neverCame(missing)}>
+          {client.name} will see on the invoice that it hasn’t reached you, and can tell you again once it’s sent. If it turns up late, you can still record it.
+        </Confirm>
       )}
       {question && (
         <Drawer

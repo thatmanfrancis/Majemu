@@ -196,7 +196,7 @@ export function WaitlistForm({ about, onClose }: { about?: string; onClose: () =
             </div>
           )}
           <p className="note">
-            We’ll only use this to run the waitlist. <a href="/privacy" target="_blank">Privacy policy</a>
+            We’ll email you about the waitlist and news from Majemu. You can unsubscribe at any time. <a href="/privacy" target="_blank">Privacy policy</a>
           </p>
         </div>
       </form>

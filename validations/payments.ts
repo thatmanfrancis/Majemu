@@ -22,6 +22,10 @@ export const transferReviewSchema = z.strictObject({
   samePayment: z.boolean(),
 });
 
+export const missingTransferSchema = z.strictObject({
+  transferReference: z.string().regex(/^MJM-[A-F0-9]{16}$/),
+});
+
 export const manualRefundSchema = z.strictObject({
   requestId: z.uuidv4(),
   paymentId: z.string().min(1).max(128),
